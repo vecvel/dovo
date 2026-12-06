@@ -17,7 +17,7 @@ import AVFoundation
 import AVKit
 import CoreImage
 import UIKit
-import DovoMediaEngine
+import DovoEngine
 
 /// Where a session's states go (the plugin forwards them to AvPlayerFlutterApi).
 protocol AvStateSink: AnyObject {

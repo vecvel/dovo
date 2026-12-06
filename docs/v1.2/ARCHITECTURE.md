@@ -289,7 +289,7 @@ app root (lib/: main.dart, app.dart, router/, **adapters/**)
  │    ├─ **dovo_ai_studio** ──► **dovo_ai**, dovo_video core, dovo_transcription
  │    ├─ **dovo_ai_ui** ──► **dovo_ai**, dovo_ui_kit
  │    └─ dovo_ui_kit, dovo_data, dovo_platform, dovo_domain, dovo_features (chrome/orientation/storage only)
- ├─ dovo_render bridge + dovo_media_engine render layer (+ Pigeon v2 amendment, Still/, Photo/, Beauty/ native passes) ──► dovo_render
+ ├─ dovo_render bridge + dovo_engine render layer (+ Pigeon v2 amendment, Still/, Photo/, Beauty/ native passes) ──► dovo_render
  ├─ dovo_whisper
  ├─ **dovo_ai** (pure Dart: switch, feature registry, AiClient, usage ledger, AiKeyStore port) ──► **dovo_ai_providers**
  ├─ **dovo_ai_providers** (pure Dart + dart:io: contracts, transport, consent tickets, adapters) ──► meta, collection, crypto
@@ -353,7 +353,7 @@ Rules 1–8 are v1.1 ARCH §4.2 and stay as they are. Rules 9–19 are the AIS p
 | `dovo_features` | Home shell and tabs, thumbnails, photo viewer, selection bar, file actions, import sheet, search field and screen, settings sections, speed-test consent and UI copy, legal texts, player "Save to Dovo folder" | HOM-05…HOM-22, AIS-51, ST-04, ST-05, AIS-36, INT-106 |
 | `dovo_video` core | rich cues, schema 2, lanes (AIS); easing (VED) | AIS-02…AIS-47, VED-02…VED-19 |
 | `dovo_render` | render prep v2 (AIS-13), font pick kind (AIS-24), Noto families (AIS-22), still service, landmark and face-track assets, `FaceTrackingPort`, reference passes (VED); since ENGINE_TODO §7.2 step 6 also `photo/`, `color/`, `beauty/`, still lowering, beauty lowering and render-range cost (VED) | AIS-13, AIS-22, AIS-24, INT-102, VED-02…VED-34 |
-| `dovo_render` bridge and `dovo_media_engine` render layer (ENGINE_TODO §7.2 step 7) | Pigeon v2 amendment and glue (INT-102/102A) in `dovo_render`; `apple/Render/{Still,Photo,Beauty,StillExport}/` and `android/.../engine/render/{still,photo,beauty,stillexport}/` in `dovo_media_engine` | INT-102, INT-102A, VED-03…VED-34A |
+| `dovo_render` bridge and `dovo_engine` render layer (ENGINE_TODO §7.2 step 7) | Pigeon v2 amendment and glue (INT-102/102A) in `dovo_render`; `apple/Render/{Still,Photo,Beauty,StillExport}/` and `android/.../engine/render/{still,photo,beauty,stillexport}/` in `dovo_engine` | INT-102, INT-102A, VED-03…VED-34A |
 | `dovo_video` editor | rich subtitle UI, AI flows, speaker lanes (AIS); `editor/photo/` workspace, `panels/beauty/`, compare overlay, launcher intents (VED) | AIS-16…AIS-48, VED-01…VED-28 |
 | `dovo_transcription` | words on drafts (AIS-15), `speakers/` (AIS-46) | AIS-15, AIS-46 |
 

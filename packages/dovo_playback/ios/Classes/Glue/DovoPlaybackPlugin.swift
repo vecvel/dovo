@@ -17,7 +17,7 @@
 import AVFoundation
 import AVKit
 import Flutter
-import DovoMediaEngine
+import DovoEngine
 
 /// The dovo_playback plugin entry point.
 public final class DovoPlaybackPlugin: NSObject, FlutterPlugin {

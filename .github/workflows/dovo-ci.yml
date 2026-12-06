@@ -20,7 +20,7 @@ on:
   pull_request:
     paths:
       - 'packages/dovo_render/**'
-      - 'packages/dovo_media_engine/**'
+      - 'packages/dovo_engine/**'
       - 'packages/dovo_video/**'
       - 'packages/dovo_ai/**'
       - 'test/architecture/**'
@@ -49,7 +49,7 @@ on:
     # Same list as pull_request above.
     paths:
       - 'packages/dovo_render/**'
-      - 'packages/dovo_media_engine/**'
+      - 'packages/dovo_engine/**'
       - 'packages/dovo_video/**'
       - 'packages/dovo_ai/**'
       - 'test/architecture/**'

@@ -21,10 +21,10 @@ whose every audio track is AAC, AC3, E-AC3 or MP3.
 A file with any other audio track (Opus, FLAC, DTS, TrueHD…) stays with libmpv, so no track is ever
 lost. Links stay with libmpv in this phase.
 
-**How it plays.** The code lives in `packages/dovo_media_engine/`: the Swift layer in `apple/` (by
+**How it plays.** The code lives in `packages/dovo_engine/`: the Swift layer in `apple/` (by
 domain: `Common/`, `Containers/`, `Video/`, `Audio/`, `Subtitles/`, `Streaming/`, `Share/`, `Player/`)
 and the C kernels in `kernels/`. The Flutter package `dovo_playback` (its `ios/` bridge) imports it as the
-`DovoMediaEngine` module and only converts its messages to the player's own values.
+`DovoEngine` module and only converts its messages to the player's own values.
 
 - **`MkvDemuxer.swift`** is our own Matroska reader:
   - It reads the EBML header, Info, Tracks, SeekHead, Cues and Clusters.
@@ -561,9 +561,9 @@ raw MPEG-2 ignores pulldown flags; the user frame-rate override has no setting i
 ## SIMD kernels (branch `neon-kernels`)
 
 Our own NEON kernels for the software decoders' hot loops, written from the codec specifications
-and ARM's documentation. They live in `packages/dovo_media_engine/kernels/` as C with NEON intrinsics, with a
+and ARM's documentation. They live in `packages/dovo_engine/kernels/` as C with NEON intrinsics, with a
 plain C path for x86_64, built into the engine core (`DovoCore.xcframework`). Swift reaches them
-through the Swift package's `DovoMediaEngineKernels` module (`kernels/swiftpm/module.modulemap`,
+through the Swift package's `DovoEngineKernels` module (`kernels/swiftpm/module.modulemap`,
 headers only), or through `-import-objc-header kernels/base/dovo_simd.h` in the harness. The decoders
 call a kernel while `NativeSimd.enabled` is set. The Swift code they replace stays as the
 reference, and `tool/native_codecs/run.sh simd [name]` checks every kernel against it on random
@@ -814,7 +814,7 @@ Harness- and oracle-checked on the FATE samples; not yet tried on the phone.
 Goal: the readers and decoders never crash, hang or use unbounded memory on broken, truncated or
 hostile files, and play as much of them as a reference player does.
 
-**Tools** (`packages/dovo_media_engine/tool/native_codecs/`; test media stays outside the repo in
+**Tools** (`packages/dovo_engine/tool/native_codecs/`; test media stays outside the repo in
 `~/Desktop/vecvel/dovo-test-media/`):
 
 - `robust.swift`: harness modes `probe`, `fuzz`, `mutate`, `replay`. Each runs in a child process
@@ -1071,7 +1071,7 @@ subtitles, packaging) moves from Swift to Rust, area by area, so one memory-safe
 untrusted files for iOS, Android and later the desktop apps. Swift keeps only what talks to Apple's
 system (VideoToolbox, audio output, Metal, Network.framework, AirPlay, Share).
 
-**Layout.** `packages/dovo_media_engine/core/` is a Cargo workspace whose crates build into one
+**Layout.** `packages/dovo_engine/core/` is a Cargo workspace whose crates build into one
 static library, `libdovo_core` (ENGINE_TODO §3D). `base` holds what every kind of media shares: `io`
 (byte sources: local files read by the core itself, any other source through the platform's
 callbacks; the buffered cursor and the saturating integer helpers the readers share), `bits` (bit

@@ -27,7 +27,7 @@ rm -rf build/ios
 flutter pub get
 # The media engine's Package.swift links the prebuilt engine core (Frameworks/DovoCore.xcframework)
 # and Xcode doesn't build it, so rebuild it here whenever its Rust or C sources are newer.
-packages/dovo_media_engine/core/build-apple.sh --if-stale
+packages/dovo_engine/core/build-apple.sh --if-stale
 defines=()
 while IFS= read -r line; do
   [[ -z "$line" || "$line" == \#* ]] || defines+=("--dart-define=$line")

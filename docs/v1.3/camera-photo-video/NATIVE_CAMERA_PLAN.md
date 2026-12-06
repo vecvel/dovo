@@ -81,7 +81,7 @@ Live beauty in the camera, beauty in the editor and beauty in exports run the **
 
 | ID | Decision | Status |
 |---|---|---|
-| **D-99** | **Capture module inside each engine**, not a separate camera engine: `packages/dovo_media_engine` gains `capture/` in the Darwin, Android and Rust engines, and a Dart `CaptureSession` API in `dovo_render`. A thin `dovo_camera` Flutter package holds the camera UI and controller | owner 2026-10-15 |
+| **D-99** | **Capture module inside each engine**, not a separate camera engine: `packages/dovo_engine` gains `capture/` in the Darwin, Android and Rust engines, and a Dart `CaptureSession` API in `dovo_render`. A thin `dovo_camera` Flutter package holds the camera UI and controller | owner 2026-10-15 |
 | **D-100** | **Android: CameraX + Camera2Interop.** CameraX owns the session lifecycle, device quirks, concurrent cameras, OEM extensions, zero-shutter-lag capture and effects; Camera2Interop / `Camera2CameraControl` set manual sensor values (ISO, exposure time, focus distance, white balance gains). Raw Camera2 only where CameraX blocks a feature **[VERIFY: CAM-03]** | owner 2026-10-15 |
 | **D-101** | **Zero-copy frame path.** iOS/macOS: `CVPixelBuffer` → `CVMetalTextureCache` → Metal/Core Image → IOSurface-backed buffer to `FlutterTexture` and AVAssetWriter. Android: camera → `SurfaceTexture` (OES) → GLES effect chain → Flutter `SurfaceProducer` and MediaCodec input surface. Windows/Linux: as DSK D-75 | – |
 | **D-102** | **Two render resolutions.** Effects run at viewfinder size for preview; the recording path renders at the encode size; photos are processed at full sensor resolution after capture | – |
@@ -125,7 +125,7 @@ dovo_camera (Flutter)            camera screen, controls, dial, layouts, My Mode
         ▼
 dovo_render                      CaptureSession, CaptureCapabilities, CaptureSettings, CaptureEvent (new, CAM-05)
         ▼
-dovo_media_engine                capture/ module per engine
+dovo_engine                capture/ module per engine
   darwin/Classes/Capture/            AVFoundation session, photo/video outputs, controls, Metal effect chain
   android/.../capture/               CameraX use cases, Camera2Interop controls, GLES effect chain
   rust/dv_engine/src/capture/        MediaCapture (Windows) / PipeWire+V4L2 (Linux), wgpu effect chain

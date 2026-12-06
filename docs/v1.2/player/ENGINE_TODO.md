@@ -290,12 +290,12 @@ built.
 
 ## 3C. One engine for every platform (owner 2026-11-27)
 
-The engine is its own package, `packages/dovo_media_engine` (Swift package and module
-`DovoMediaEngine`), with no Flutter in it. Flutter reaches it through one package, `dovo_playback`: one player for audio
+The engine is its own package, `packages/dovo_engine` (Swift package and module
+`DovoEngine`), with no Flutter in it. Flutter reaches it through one package, `dovo_playback`: one player for audio
 and video (owner 2026-11-27), with thin platform folders. The target, reached step by step:
 
 ```
-packages/dovo_media_engine/
+packages/dovo_engine/
   core/      portable Rust: containers, codecs, subtitles, packaging (memory-safe parsing of
              untrusted files), with a C interface every platform calls; parts base, av, image,
              ffi (section 3D)
@@ -317,7 +317,7 @@ packages/dovo_features/      the screens: video player, audio player, mini playe
 Audio (S10) lands in `dovo_playback` too: a queue, gapless playback, background playback and the
 lock-screen controls, on the same engine and the same audio session as video.
 
-- [x] The engine leaves the plugin: `dovo_media_engine` with `kernels/` (the C SIMD kernels) and
+- [x] The engine leaves the plugin: `dovo_engine` with `kernels/` (the C SIMD kernels) and
       `apple/` (the Swift engine, by domain), its own Swift package.
 - [x] The player lives in the engine (`apple/Player`: `NativePlayer`, the AirPlay cast, and plain
       values for open, state, tracks, media info, chapters and can-play, a video-surface protocol);
@@ -368,7 +368,7 @@ lock-screen controls, on the same engine and the same audio session as video.
             (`CFHD`, 28 clips bit-exact with the owner's decoder), FFV1, HuffYUV/FFVHUFF, Ut Video,
             MagicYUV, Bink, Smacker; 163/163 workspace tests passing, 0 warnings in new decoders, rebuilt into
             `DovoCore.xcframework` and wired into Swift. Remaining open decoders: AC-4, MPEG-H.
-- [ ] `dovo_media_engine/android/` (Kotlin + JNI) over the core and `dovo_playback/android/`, the
+- [ ] `dovo_engine/android/` (Kotlin + JNI) over the core and `dovo_playback/android/`, the
       Kotlin side of the same Pigeon contract; the Android libmpv fallback leaves format by format
       (Android lane).
 - [ ] Windows and Linux layers when those apps are planned.
@@ -411,7 +411,7 @@ GPU path is added only for a step measured too slow for live preview, and must m
 step's output.
 
 ```
-packages/dovo_media_engine/
+packages/dovo_engine/
 ├── kernels/                         C + NEON/SSE, built into the one library
 │   ├── base/                        dovo_simd.h, dovo_crc32.c/.h                  (moved)
 │   ├── av/                          idct, mpeg2_mc, m4v_mc, vc1_*, wmv, vp9_*,
@@ -949,19 +949,20 @@ then 7.3 (the biggest felt speed-ups), then 7.4.
         Package build had them on). Glue and UI Swift (`dovo_library`, `dovo_documents`,
         `dovo_playback`, `dovo_platform`) builds with `-Osize`. Dead-stripping was already on.
       - The hot decode code (Rust core, C kernels) is unchanged, so decode speed is unchanged.
-      - Left for after the editor engine moves into `dovo_media_engine`: `-Osize` for its cold
+      - Left for after the editor engine moves into `dovo_engine`: `-Osize` for its cold
         Swift (1.8 MB of code today).
 
 ### 7.2 Structure
 
-- [ ] **Rename the engine to `dovo_engine` (owner 2026-12-06)**: `packages/dovo_media_engine` →
-      `packages/dovo_engine`, the iOS module `DovoMediaEngine` → `DovoEngine`, in one change right
-      before the first document crate (`font`, `layout`, `pdf`) lands. PDF, Office, sheets and
-      markup go into the same Rust workspace and the one library (`dovo_pdf_*`, `dovo_doc_*` next to
-      `dovo_av_*`, `dovo_img_*`), never a separate document engine: a second Rust library would carry
-      its own standard library and copies of `base` and `image`, and its symbols would clash with the
-      first. The change updates imports, build scripts, `Package.swift`, Gradle and docs; the
-      analyzer, every test and a phone build pass. Until then the name stays `dovo_media_engine`.
+- [x] **Rename the engine to `dovo_engine` (owner 2026-12-06, done 2026-12-06)**:
+      `packages/dovo_media_engine` → `packages/dovo_engine`, the iOS module `DovoMediaEngine` →
+      `DovoEngine` (and its kernels module → `DovoEngineKernels`, the Gradle module →
+      `:dovo_engine`), in one change right before the first document crate (`font`, `layout`, `pdf`)
+      lands. PDF, Office, sheets and markup go into the same Rust workspace and the one library
+      (`dovo_pdf_*`, `dovo_doc_*` next to `dovo_av_*`, `dovo_img_*`), never a separate document
+      engine: a second Rust library would carry its own standard library and copies of `base` and
+      `image`, and its symbols would clash with the first. The Rust crate names, `dovo_core.h`,
+      `DovoCore.xcframework` and the `dovo_*` C symbols keep their names.
 - [x] **Move the Edit hub into `dovo_features`** (done on branch `edit-hub-move`):
       `lib/edit_hub/edit_hub_screen.dart` and the UI in `lib/wiring/edit_hub_wiring.dart` →
       `dovo_features/lib/src/edit_hub/`, public through `package:dovo_features/edit_hub.dart`.
@@ -986,10 +987,10 @@ then 7.3 (the biggest felt speed-ups), then 7.4.
       | Media | `dovo_video`, `dovo_photo`, `dovo_music` (later), `dovo_documents` | each media type's viewer or player screens, tools and editor; media packages never import each other |
       | Shared | `dovo_library`, `dovo_ai`, `dovo_data`, `dovo_ui_kit`, `dovo_platform` | what two or more media packages use |
       | Engine APIs | `dovo_playback` (play), `dovo_render` (produce) | the two Dart doors into the engine, named by job; each is a pure-Dart contract plus a thin native bridge |
-      | Engine | `dovo_media_engine` | the one engine for all media: the Rust core (`base`, `av`, `image`, `ffi`, §3D) and the native layers (Swift/Metal on iOS, Kotlin on Android) that decode, play, render and encode |
+      | Engine | `dovo_engine` | the one engine for all media: the Rust core (`base`, `av`, `image`, `ffi`, §3D) and the native layers (Swift/Metal on iOS, Kotlin on Android) that decode, play, render and encode |
 
       Naming (owner 2026-12-04): every package is about media, so names say the layer and the job,
-      not "media"; only the engine is `dovo_media_engine`, because it is the engine for all media.
+      not "media"; the engine is `dovo_engine`, the one engine for all media and documents.
       No package or engine name contains "editor" once step 7 is done.
 
       `dovo_render` is the contract every media type uses to turn a description into pixels and
@@ -1018,7 +1019,7 @@ then 7.3 (the biggest felt speed-ups), then 7.4.
       | 5 | `dovo_photo` | new: the photo tools (§3D), the photo viewer (from `dovo_features` library/photo_viewer), the photo editor (from `dovo_editor` editor/photo and `dovo_editor_core` photo/) | [x] 2026-12-04 |
       | 6 | `dovo_render` | the engine API package renamed, plus from `dovo_editor_core`: the plan types (`render_plan`, plan JSON, validator, diff, ranges, export, encode and bitrate settings, sprite requests), `color` with the LUT formats, the photo recipe (`photo`) with its lowering (`lowering_photo_clip`, `lowering_beauty`), `beauty`, the generic values (`time`, `ids`, canvas and geometry math, the text layout spec, the media ports), and `dovo_editor_fonts` | [x] 2026-12-04 |
       | 6 | `dovo_video` | `dovo_editor`, the rest of `dovo_editor_core` (model, ops, session, eval, validate, store, formats, codec, and the timeline-to-plan lowering: compiler, `plan_memo`, `lowering_visual`, `lowering_text`, `lowering_transitions`, `lowering_audio`), and the video player screens from `dovo_features` player/. The generic file helpers `dovo_photo` used from the core's `store` are already in `dovo_data` (files barrel). `dovo_editor_core` goes away. Player screens deferred (below) | [x] 2026-12-04 |
-      | 7 | `dovo_media_engine` | the editor engine plugin folds in: its native rendering (iOS Swift/Metal ≈ 30k lines, Android Kotlin ≈ 68k lines) moves under the engine's `apple/Render/` and `android/` layers (Kotlin package `com.vecvel.dovo.engine.render`); its thin Pigeon bridge and Dart glue (`MobileRenderEngine`, `lib/bridge.dart`) move into `dovo_render`, which becomes a plugin built like `dovo_playback` (`DovoRenderPlugin`, `com.vecvel.dovo.render`). `origin/v1.2-android` had no unmerged work for it; moved in one commit | [x] 2026-12-04 |
+      | 7 | `dovo_engine` | the editor engine plugin folds in: its native rendering (iOS Swift/Metal ≈ 30k lines, Android Kotlin ≈ 68k lines) moves under the engine's `apple/Render/` and `android/` layers (Kotlin package `com.vecvel.dovo.engine.render`); its thin Pigeon bridge and Dart glue (`MobileRenderEngine`, `lib/bridge.dart`) move into `dovo_render`, which becomes a plugin built like `dovo_playback` (`DovoRenderPlugin`, `com.vecvel.dovo.render`). `origin/v1.2-android` had no unmerged work for it; moved in one commit | [x] 2026-12-04 |
       | later | `dovo_music` | music player screens and the audio editor; its mix renders through `dovo_render` | [ ] |
       | stay apart | secure_keys, diarization, player_mpv | below | |
 
@@ -1073,14 +1074,14 @@ then 7.3 (the biggest felt speed-ups), then 7.4.
         the queue and the shared player chrome go down to the shared layer, then the video
         screens go to `dovo_video` and the audio screens to `dovo_music`, with the app shell
         reaching them through routes.
-      - Step 7 (`dovo_media_engine`, done): the render layer's code lives in the engine
+      - Step 7 (`dovo_engine`, done): the render layer's code lives in the engine
         (`apple/Render/`: audio, composition, compositor with the Core Image kernels, export,
         media jobs, plan, platform services, preview, recording, render preview;
         `android/src/{main,test,androidTest}/kotlin/com/vecvel/dovo/engine/render/` with the
-        shaders, the JNI shim and the resources) and builds there: on iOS in the `DovoMediaEngine`
+        shaders, the JNI shim and the resources) and builds there: on iOS in the `DovoEngine`
         target (same -O and release flags as the rest of the engine; the prebuilt kernels and the
         privacy reasons ship in the engine's resource bundle), on Android in the engine's own
-        Gradle module `:dovo_media_engine`. [x] 2026-12-04: engine-owned value types
+        Gradle module `:dovo_engine`. [x] 2026-12-04: engine-owned value types
         (`EngineValues.swift`, `core/EngineValues.kt`) replace the Pigeon messages, and Flutter's
         textures, event sink, views and errors sit behind engine protocols the plugin implements;
         `dovo_render` keeps only `Classes/Glue/` and the Kotlin `glue/` and `pigeon/`, which convert
@@ -1089,7 +1090,7 @@ then 7.3 (the biggest felt speed-ups), then 7.4.
         suites of both; the render API's fixtures and the engine's media fixtures are one tree
         (`dovo_render/test_fixtures`).
       - Engine end state: two Dart doors (`dovo_playback`, `dovo_render`) over one engine
-        (`dovo_media_engine`). Rendering needs decoding and playback needs rendering (subtitles, HDR
+        (`dovo_engine`). Rendering needs decoding and playback needs rendering (subtitles, HDR
         tone mapping), and both use the Rust core's containers, codecs and NEON kernels, so a
         separate render engine package would copy that or depend on it. As the compositing and
         export work moves into the Rust core, the Swift and Kotlin render layers thin out.
@@ -1128,7 +1129,7 @@ then 7.3 (the biggest felt speed-ups), then 7.4.
       | Undo/redo and the command pattern | `dovo_data`, history folder (pure Dart) |
       | Files and flows over files (file and photo pickers, import, save to library, recents) | `dovo_library` |
       | OS services (system share sheet, open in, sleep, orientation) | `dovo_platform` |
-      | Encoding, decoding, image operations, thumbnails | `dovo_media_engine` |
+      | Encoding, decoding, image operations, thumbnails | `dovo_engine` |
       | Consent sheets and AI calls | `dovo_ai` |
 
       - Shared code takes descriptions, never media checks: the export sheet gets its formats,
