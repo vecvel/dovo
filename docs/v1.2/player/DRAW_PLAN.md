@@ -1,6 +1,6 @@
 # Drawing engine: system-level speed plan
 
-Status: **draft for the owner's review** (2026-12-06). Covers `packages/dovo_engine/core/draw`
+Status: adopted (2026-12-06; the owner left the design decisions of §8 to the planning session, which takes all three). Covers `packages/dovo_engine/core/draw`
 (`dovo_draw`) and `packages/dovo_engine/kernels/draw`. The work starts when the PDF object layer
 has landed (two engine lanes at a time on the 8 GB Mac) and is done by the draw lane only.
 
