@@ -87,6 +87,15 @@ pub trait Platform: Sync {
     fn encode_heic(&self, picture: &PictureRef<'_>, metadata: &Metadata, quality: u8) -> Result<Vec<u8>, Error>;
     /// An 8-bit gray matte of the picture's subject, the picture's size: 255 on the subject.
     fn subject_matte(&self, picture: &PictureRef<'_>) -> Result<Picture, Error>;
+    /// All of the picture's subject, then each thing in front on its own (a person, an animal, an
+    /// object): 8-bit gray mattes of the picture's size.
+    fn subject_things(&self, _picture: &PictureRef<'_>) -> Result<Vec<Picture>, Error> {
+        Err(Error::Unsupported("finding things in front"))
+    }
+    /// Where the picture has text: an 8-bit gray matte of its size, 255 over each line found.
+    fn text_regions(&self, _picture: &PictureRef<'_>) -> Result<Picture, Error> {
+        Err(Error::Unsupported("finding text"))
+    }
     /// The outlines of `text` set in `font` (a font file's path, or a font's name; empty: the
     /// system font) at `size` pixels, its first line's top at 0, lines broken at `max_width`
     /// (0: only at line breaks) and aligned within the widest line or `max_width`.
@@ -312,18 +321,16 @@ impl<'a> Ctx<'a> {
                     };
                     Op::Matte { matte, invert: *invert }
                 }
-                Step::Subject { invert } => {
+                Step::Subject { invert, text } => {
                     // The subject of the picture as the steps before leave it, found in a copy
-                    // small enough for the platform's model, stretched back over it.
-                    let key = key(&(input_key, "subject", format!("{:?}", &steps[..i])));
+                    // small enough for the platform's model (its edge fitted to that copy, text
+                    // kept with it when asked), stretched back over it.
+                    let key = key(&(input_key, "subject", *text, format!("{:?}", &steps[..i])));
                     let matte = match self.cache.get(key) {
                         Some(m) => m,
                         None => {
                             let small = self.with_source(r, |source| Pipeline::new(ops.clone()).preview(source, SUBJECT_PIXELS, &self.options()))?;
-                            let m = self.platform.subject_matte(&small.0.view())?;
-                            if m.format != PixelFormat::new(Layout::Gray, 8) {
-                                return Err(Error::Platform("a subject matte that isn't 8-bit gray"));
-                            }
+                            let m = crate::subject::matte(self.platform, &rgba8(&small.0.view())?, *text)?;
                             let m = Arc::new(m);
                             self.cache.put(key, m.clone());
                             m

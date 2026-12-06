@@ -36,9 +36,9 @@ final class CutoutPhoto {
   int get height => pixels.height;
 }
 
-/// The settings a mask depends on besides the strokes: the things kept and the edge's softness
-/// and shift (Remove background's sliders).
-typedef CutoutBase = ({Set<int>? kept, int softness, int refine});
+/// The settings a mask depends on besides the strokes: the things kept, the edge's softness and
+/// shift (Remove background's sliders), and whether text near the subject is kept with it.
+typedef CutoutBase = ({Set<int>? kept, int softness, int refine, bool keepText});
 
 /// The touch-ups' cache (see the file comment).
 final class CutoutStore {
@@ -53,28 +53,31 @@ final class CutoutStore {
   /// The masks kept: the most recent states of the edits.
   static const int _masks = 8;
 
-  final Map<String, Future<CutoutPhoto>> _loaded = {};
+  final Map<(String, bool), Future<CutoutPhoto>> _loaded = {};
   final Map<(String, String), Future<Uint8List>> _bases = {};
   final List<({String photo, String base, List<CutoutStroke> strokes, Uint8List mask})> _done = [];
 
-  /// [photo] ready for touch-ups ([source]: the photo opened, else it is opened and closed here).
-  Future<CutoutPhoto> photo(ImageEngine engine, QuickToolInput photo, {ImageSource? source, ImageTask? task}) {
-    final known = _loaded.remove(photo.path);
-    if (known != null) return _loaded[photo.path] = known;
-    final made = _loaded[photo.path] = _load(engine, photo, source, task);
+  /// [photo] ready for touch-ups, with the text near its subject kept and each block of text a
+  /// thing when [keepText] ([source]: the photo opened, else it is opened and closed here).
+  Future<CutoutPhoto> photo(ImageEngine engine, QuickToolInput photo, {required bool keepText, ImageSource? source, ImageTask? task}) {
+    final key = (photo.path, keepText);
+    final known = _loaded.remove(key);
+    if (known != null) return _loaded[key] = known;
+    final made = _loaded[key] = _load(engine, photo, keepText, source, task);
     made.then((_) {}, onError: (Object _) {
-      if (identical(_loaded[photo.path], made)) _loaded.remove(photo.path);
+      if (identical(_loaded[key], made)) _loaded.remove(key);
     });
     while (_loaded.length > _photos) {
       final old = _loaded.keys.first;
       _loaded.remove(old);
-      _bases.removeWhere((k, _) => k.$1 == old);
-      _done.removeWhere((d) => d.photo == old);
+      if (_loaded.keys.any((k) => k.$1 == old.$1)) continue;
+      _bases.removeWhere((k, _) => k.$1 == old.$1);
+      _done.removeWhere((d) => d.photo == old.$1);
     }
     return made;
   }
 
-  static Future<CutoutPhoto> _load(ImageEngine engine, QuickToolInput photo, ImageSource? given, ImageTask? task) async {
+  static Future<CutoutPhoto> _load(ImageEngine engine, QuickToolInput photo, bool keepText, ImageSource? given, ImageTask? task) async {
     final source = given ?? await engine.open(photo.path);
     try {
       final info = source.info;
@@ -85,7 +88,7 @@ final class CutoutStore {
         maxPixels: w * h,
         task: task,
       );
-      final mattes = await engine.subjectThings(pixels, task: task);
+      final mattes = await engine.subjectThings(pixels, keepText: keepText, task: task);
       return CutoutPhoto(pixels, CutoutThings(pixels.width, pixels.height, [for (final m in mattes) _gray(m)]));
     } finally {
       if (given == null) engine.close(source);
@@ -175,7 +178,7 @@ final class CutoutStore {
     return true;
   }
 
-  static String _baseKey(CutoutBase b) => '${b.kept == null ? 'all' : (b.kept!.toList()..sort()).join(',')}/${b.softness}/${b.refine}';
+  static String _baseKey(CutoutBase b) => '${b.kept == null ? 'all' : (b.kept!.toList()..sort()).join(',')}/${b.softness}/${b.refine}/${b.keepText}';
 
   /// Forgets everything (tests).
   @visibleForTesting

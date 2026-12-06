@@ -1,5 +1,5 @@
 // Remove background through the shared screen on the fake engine: each background
-// in the chain, the soft and moved edge as a matte made first, many photos, signature mode (one
+// in the chain, Keep text, the soft and moved edge as a matte made first, many photos, signature mode (one
 // photo, cropped clear ink, Saved signatures), a failing file, the catalog's subject rule and the
 // surface matrix with the owner's UI rules; and the mattes' pure parts.
 
@@ -44,6 +44,22 @@ void main() {
       expect(h.librarySaves.single.$1.folder?.value, 'fd_trip');
       expect(_encoded(h), isEmpty, reason: 'a sharp edge needs no matte of its own');
       expect(h.fake.openSources, 0);
+    });
+
+    testWidgets('Keep text is on at first and off when switched off; hidden where the engine finds no text', (tester) async {
+      final h = QuickToolHarness();
+      await h.pump(tester, removeBackgroundTool, [h.photo('sign.jpg')]);
+      await h.run(tester);
+      expect(_saved(h).ops.whereType<ImageSubject>().single.keepText, isTrue);
+      await h.tap(tester, find.byKey(QuickResultKeys.open));
+
+      await h.tap(tester, find.byKey(RemoveBackgroundKeys.keepText));
+      await h.run(tester);
+      expect(_saved(h).ops.whereType<ImageSubject>().single.keepText, isFalse);
+
+      final plain = QuickToolHarness(engine: FakeImageEngine(features: const ImageFeatures(subject: true, things: true)));
+      await plain.pump(tester, removeBackgroundTool, [plain.photo('sign.jpg')]);
+      expect(find.byKey(RemoveBackgroundKeys.keepText), findsNothing);
     });
 
     testWidgets('white, a colour and green screen go behind the subject', (tester) async {
@@ -241,6 +257,7 @@ void main() {
         await h.settle(tester);
         await h.run(tester);
         expect(_saved(h).ops.whereType<ImageMatte>(), hasLength(1), reason: 'the kept thing’s matte is the mask');
+        expect(h.fake.lastKeepText, isTrue, reason: 'blocks of text are things to tap');
       });
     });
 

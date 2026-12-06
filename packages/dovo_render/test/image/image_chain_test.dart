@@ -37,7 +37,7 @@ ImageChain everything() {
       ImageShadow(ImagePath()..rect(1, 1, 5, 5), dx: 2, dy: 3, sigma: 4),
       ImageLayer(1, frame: 2, x: -3, y: 4, ops: [const ImageResize(10, 10)], paint: const ImagePaint(operator: ImageOperator.sourceAtop)),
       const ImageMatte(1, source: ImageMatteSource.luminance, invert: true),
-      const ImageSubject(),
+      const ImageSubject(invert: true, keepText: true),
       const ImageText('Dovo ÄÖ', x: 4, y: 5, size: 20, maxWidth: 100, align: ImageTextAlign.centre, font: 'Figtree'),
     ],
     output: const ImageOutput(ImageFileFormat.png, quality: 80, keep: ImageMetadataKeep.colourOnly, frames: ImageFrames.animation, colours: 64, dither: ImageDither.ordered, loops: 0, iconSizes: [16, 32]),

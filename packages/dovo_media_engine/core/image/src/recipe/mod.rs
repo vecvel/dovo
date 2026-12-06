@@ -155,8 +155,9 @@ pub enum Step {
     Layer { input: usize, frame: usize, x: isize, y: isize, paint: Paint, steps: Vec<Step> },
     /// Alpha times another input's alpha or luminance, stretched over the picture.
     Matte { input: usize, source: MaskSource, invert: bool },
-    /// Alpha times the platform's matte of the picture's subject (`invert`: the background).
-    Subject { invert: bool },
+    /// Alpha times the matte of the picture's subject (`invert`: the background), with the text
+    /// near it kept when `text`.
+    Subject { invert: bool, text: bool },
     /// Text laid out by the platform, its top left at `(x, y)`.
     Text { text: String, font: String, size: f64, x: f64, y: f64, max_width: f64, align: TextAlign, colour: Colour, paint: Paint },
 }
@@ -531,7 +532,14 @@ fn step(tag: u8, r: &mut Reader<'_>, depth: usize, counts: &mut Counts) -> Resul
             };
             Step::Matte { input, source, invert: r.bool()? }
         }
-        0x24 => Step::Subject { invert: r.bool()? },
+        0x24 => {
+            // Bit 0 inverts, bit 1 keeps text.
+            let flags = r.u8()?;
+            if flags > 3 {
+                return Err(RecipeError("subject flags"));
+            }
+            Step::Subject { invert: flags & 1 != 0, text: flags & 2 != 0 }
+        }
         0x25 => {
             let (x, y, size, max_width) = (r.f64()?, r.f64()?, r.f64()?, r.f64()?);
             if !(0.0..=10_000.0).contains(&size) || !(0.0..=1e6).contains(&max_width) {

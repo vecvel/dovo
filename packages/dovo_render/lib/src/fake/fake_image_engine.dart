@@ -12,7 +12,7 @@ import '../image/image_engine.dart';
 /// The fake image engine.
 final class FakeImageEngine implements ImageEngine {
   /// Every feature by default.
-  FakeImageEngine({this.features = const ImageFeatures(readHeif: true, writeHeic: true, subject: true, text: true, things: true)});
+  FakeImageEngine({this.features = const ImageFeatures(readHeif: true, writeHeic: true, subject: true, text: true, things: true, findText: true)});
 
   @override
   final ImageFeatures features;
@@ -22,6 +22,9 @@ final class FakeImageEngine implements ImageEngine {
 
   /// What [subjectThings] finds in a picture (null: the left half as the subject and its one thing).
   List<ImagePixels> Function(ImagePixels picture)? things;
+
+  /// The `keepText` of the last [subjectThings].
+  bool lastKeepText = false;
 
   /// Every call by name: open, openBytes, close, preview, frames, save, encode, subjectThings,
   /// setCacheLimit.
@@ -106,8 +109,9 @@ final class FakeImageEngine implements ImageEngine {
   }
 
   @override
-  Future<List<ImagePixels>> subjectThings(ImagePixels picture, {ImageTask? task}) async {
+  Future<List<ImagePixels>> subjectThings(ImagePixels picture, {bool keepText = false, ImageTask? task}) async {
     _call('subjectThings');
+    lastKeepText = keepText;
     final make = things;
     if (make != null) return make(picture);
     final (w, h) = (picture.width, picture.height);

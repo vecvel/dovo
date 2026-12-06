@@ -158,7 +158,7 @@ class _CutoutLayerState extends ConsumerState<CutoutLayer> {
   @override
   void didUpdateWidget(CutoutLayer oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.photo != widget.photo) {
+    if (oldWidget.photo != widget.photo || oldWidget.base.keepText != widget.base.keepText) {
       _photo = null;
       _swap(image: null, mask: null, wash: null);
       unawaited(_load());
@@ -190,7 +190,7 @@ class _CutoutLayerState extends ConsumerState<CutoutLayer> {
     if (engine == null) return;
     final photo = widget.photo;
     try {
-      final p = await CutoutStore.shared.photo(engine, photo);
+      final p = await CutoutStore.shared.photo(engine, photo, keepText: widget.base.keepText);
       final image = await decodeQuickPixels(p.pixels);
       if (!mounted || widget.photo != photo) {
         image.dispose();

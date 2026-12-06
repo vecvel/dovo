@@ -14,6 +14,7 @@ pub mod metadata;
 pub mod pipeline;
 pub mod raster;
 pub mod recipe;
+pub mod subject;
 
 #[cfg(test)]
 mod conformance;

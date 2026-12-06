@@ -4,7 +4,8 @@
 // cropped to the ink and added to Saved signatures, so it can be placed when signing PDFs.
 //
 // The subject comes from the system (the engine's ImageSubject, shown only where the engine finds
-// subjects). A soft or moved edge is a matte made from the subject, blurred and levelled, handed
+// subjects), its edge fitted to the photo's own and, with Keep text, the text near it kept (subject
+// models leave a caption or a sign held up out). A soft or moved edge is a matte made from the subject, blurred and levelled, handed
 // back to the chain as an input. A signature's matte is the photo's lightness with the paper
 // evened out and levelled at a threshold measured on a small copy (background_mattes.dart): engine
 // operations, not the subject finder, which knows nothing of ink. Signature mode works on the
@@ -12,7 +13,7 @@
 //
 // The cut-out of each photo can be touched up on the preview (cutout_editor.dart): an erase and a
 // restore brush, and magic cutout, which keeps only the things tapped among those the system found
-// in front. A photo touched up is cut by its own mask (cutout_mask.dart, cutout_store.dart): the
+// in front (each block of text one of them with Keep text). A photo touched up is cut by its own mask (cutout_mask.dart, cutout_store.dart): the
 // things kept, with the edge the sliders give, the strokes laid over it, handed to the chain as an
 // input as a soft edge's matte is.
 
@@ -119,6 +120,7 @@ final class RemoveBackgroundSettings {
     this.colour = 0xFFDCE8F5,
     this.softness = 0,
     this.refine = 0,
+    this.keepText = true,
     this.ink = SignatureInkColour.original,
     this.addToSignatures = true,
     this.touchUp,
@@ -139,6 +141,9 @@ final class RemoveBackgroundSettings {
 
   /// The edge moved in (negative) or out; for a signature, fainter strokes kept (positive).
   final int refine;
+
+  /// Whether text near the subject (a caption, a sign held up, print on a poster) is kept with it.
+  final bool keepText;
 
   /// A signature's ink.
   final SignatureInkColour ink;
@@ -163,7 +168,7 @@ final class RemoveBackgroundSettings {
   CutoutEdits editsOf(QuickToolInput photo) => edits[photo] ?? CutoutEdits.none;
 
   /// What [photo]'s mask starts from.
-  CutoutBase baseOf(QuickToolInput photo) => (kept: editsOf(photo).kept, softness: softness, refine: refine);
+  CutoutBase baseOf(QuickToolInput photo) => (kept: editsOf(photo).kept, softness: softness, refine: refine, keepText: keepText);
 
   /// A copy with the fields given; [touchUp] is set with [setTouchUp] (null is a value).
   RemoveBackgroundSettings copyWith({
@@ -171,6 +176,7 @@ final class RemoveBackgroundSettings {
     int? colour,
     int? softness,
     int? refine,
+    bool? keepText,
     SignatureInkColour? ink,
     bool? addToSignatures,
     bool setTouchUp = false,
@@ -185,6 +191,7 @@ final class RemoveBackgroundSettings {
         colour: colour ?? this.colour,
         softness: softness ?? this.softness,
         refine: refine ?? this.refine,
+        keepText: keepText ?? this.keepText,
         ink: ink ?? this.ink,
         addToSignatures: addToSignatures ?? this.addToSignatures,
         touchUp: setTouchUp ? touchUp : this.touchUp,
@@ -212,6 +219,7 @@ final class RemoveBackgroundSettings {
       other.colour == colour &&
       other.softness == softness &&
       other.refine == refine &&
+      other.keepText == keepText &&
       other.ink == ink &&
       other.addToSignatures == addToSignatures &&
       other.touchUp == touchUp &&
@@ -221,7 +229,7 @@ final class RemoveBackgroundSettings {
       mapEquals(other.edits, edits);
 
   @override
-  int get hashCode => Object.hash(mode, colour, softness, refine, ink, addToSignatures, touchUp, brushSize, brushSoftness, view,
+  int get hashCode => Object.hash(mode, colour, softness, refine, keepText, ink, addToSignatures, touchUp, brushSize, brushSoftness, view,
       Object.hashAllUnordered(edits.entries.map((e) => Object.hash(e.key, e.value))));
 }
 
@@ -239,6 +247,9 @@ abstract final class RemoveBackgroundKeys {
 
   /// An ink chip.
   static ValueKey<String> ink(SignatureInkColour c) => ValueKey('remove-background-ink-${c.name}');
+
+  /// "Keep text".
+  static const keepText = ValueKey('remove-background-keep-text');
 
   /// "Add to Saved signatures".
   static const addToSignatures = ValueKey('remove-background-add-to-signatures');
@@ -358,6 +369,16 @@ final class RemoveBackgroundSpec extends QuickToolSpec<RemoveBackgroundSettings>
           caption: signature ? 'Right keeps fainter strokes; left clears more of the paper.' : 'Left trims the edge in; right takes in more around it.',
           onChanged: (v) => update(settings.copyWith(refine: v.round())),
         ),
+        if (!signature && tool.features.findText)
+          QuickSettingsGroup(children: [
+            DovoSwitchRow(
+              key: RemoveBackgroundKeys.keepText,
+              title: 'Keep text',
+              subtitle: 'Captions, signs and print near the subject stay in.',
+              value: settings.keepText,
+              onChanged: (v) => update(settings.copyWith(keepText: v)),
+            ),
+          ]),
         if (!signature) ..._touchUps(tool, settings, update),
         if (signature && canAdd)
           QuickSettingsGroup(children: [
@@ -488,7 +509,7 @@ final class RemoveBackgroundSpec extends QuickToolSpec<RemoveBackgroundSettings>
     if (settings.mode == BackgroundMode.signature) return QuickPreviewRequest.built((c) => _signature(c, photo, settings));
     if (!settings.editsOf(photo).isAutomatic) return QuickPreviewRequest.built((c) => _touchedUp(c, photo, settings, output));
     if (_refined(settings)) return QuickPreviewRequest.built((c) => _refinedSubject(c, photo, settings, output));
-    return QuickPreviewRequest(inputs: [photo], chain: output.chainFor(info, ops: [const ImageSubject(), ..._behind(settings)]));
+    return QuickPreviewRequest(inputs: [photo], chain: output.chainFor(info, ops: [ImageSubject(keepText: settings.keepText), ..._behind(settings)]));
   }
 
   @override
@@ -521,7 +542,7 @@ final class RemoveBackgroundSpec extends QuickToolSpec<RemoveBackgroundSettings>
           QuickToolJob.single(
             i,
             name: _outputName(context.photos[i].name),
-            chain: (info) => output.chainFor(info, ops: [const ImageSubject(), ..._behind(settings)]),
+            chain: (info) => output.chainFor(info, ops: [ImageSubject(keepText: settings.keepText), ..._behind(settings)]),
           ),
     ];
   }
@@ -573,7 +594,7 @@ Future<QuickBuiltChain> _refinedSubject(QuickChainContext c, QuickToolInput phot
   final matte = ImageChain.input(ops: [
     const ImageOrient.upright(),
     if (w != info.displayWidth) ImageResize(w, h, filter: ImageResizeFilter.area),
-    const ImageSubject(),
+    ImageSubject(keepText: settings.keepText),
     // The subject in white over black: the matte as a picture.
     ImageShape(wholePicture, ImageColour.white, paint: const ImagePaint(operator: ImageOperator.sourceIn)),
     ImageShape(wholePicture, ImageColour.black, paint: const ImagePaint(operator: ImageOperator.destinationOver)),
@@ -590,7 +611,7 @@ Future<QuickBuiltChain> _refinedSubject(QuickChainContext c, QuickToolInput phot
 Future<QuickBuiltChain> _touchedUp(QuickChainContext c, QuickToolInput photo, RemoveBackgroundSettings settings, QuickOutputSettings output) async {
   final source = await c.open(photo);
   final store = CutoutStore.shared;
-  final p = await store.photo(c.engine, photo, source: source, task: c.task);
+  final p = await store.photo(c.engine, photo, keepText: settings.keepText, source: source, task: c.task);
   final mask = await store.mask(c.engine, photo, p, settings.baseOf(photo), settings.editsOf(photo).strokes, task: c.task);
   final made = await c.openBytes(quickBitmapOf(ImagePixels(p.width, p.height, 1, mask)));
   final chain = output.chainFor(source.info, ops: [const ImageMatte(1, source: ImageMatteSource.luminance), ..._behind(settings)]);

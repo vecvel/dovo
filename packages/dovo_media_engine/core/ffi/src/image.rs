@@ -18,6 +18,7 @@ use dovo_image::formats::{self, Decoded, jpeg};
 use dovo_image::metadata::{Metadata, Orientation, exif, icc};
 use dovo_image::raster::OpError;
 use dovo_image::recipe::{self, Cache, Error, Input, Job, Platform, TextAlign};
+use dovo_image::subject;
 
 use crate::av::{DovoBuffer, dovo_buffer_free};
 use crate::{copy_text, guard, guarded, put};
@@ -229,6 +230,8 @@ pub struct DovoImgPlatform {
     /// all of it first, then each thing found in front (a person, an animal, an object) on its
     /// own; the first alone when nothing is found.
     pub subject_instances: Option<unsafe extern "C" fn(picture: *const DovoImgPixels, out: *mut DovoImgPixels) -> i32>,
+    /// Where the RGBA picture has text: a gray matte of its size, 255 over each line found.
+    pub text_regions: Option<unsafe extern "C" fn(picture: *const DovoImgPixels, out: *mut DovoImgPixels) -> i32>,
 }
 
 static TABLE: Mutex<Option<DovoImgPlatform>> = Mutex::new(None);
@@ -251,6 +254,7 @@ pub const FEATURE_HEIC: u32 = 2;
 pub const FEATURE_SUBJECT: u32 = 4;
 pub const FEATURE_TEXT: u32 = 8;
 pub const FEATURE_INSTANCES: u32 = 16;
+pub const FEATURE_FIND_TEXT: u32 = 32;
 
 /// What the platform does: DOVO_IMG_FEATURE_* bits.
 #[unsafe(no_mangle)]
@@ -261,7 +265,9 @@ pub extern "C" fn dovo_img_features() -> u32 {
                 | (t.encode_heic.is_some() as u32 * FEATURE_HEIC)
                 | (t.subject_matte.is_some() as u32 * FEATURE_SUBJECT)
                 | (t.text_path.is_some() as u32 * FEATURE_TEXT)
-                | (t.subject_instances.is_some() as u32 * FEATURE_INSTANCES)
+                // Things come from the platform, or from the pieces of the subject's matte.
+                | ((t.subject_instances.is_some() || t.subject_matte.is_some()) as u32 * FEATURE_INSTANCES)
+                | ((t.subject_matte.is_some() && t.text_regions.is_some()) as u32 * FEATURE_FIND_TEXT)
         })
     })
 }
@@ -328,6 +334,37 @@ impl Platform for Hooks {
             return Err(Error::Platform("finding the subject"));
         }
         matte.filter(|m| (m.width, m.height) == (p.width, p.height)).ok_or(Error::Platform("a matte of the wrong size"))
+    }
+
+    fn subject_things(&self, picture: &PictureRef<'_>) -> Result<Vec<Picture>, Error> {
+        let f = self.0.and_then(|t| t.subject_instances).ok_or(Error::Unsupported("finding things in front"))?;
+        let p = recipe::rgba8(picture)?;
+        let mut out = DovoImgPixels::EMPTY;
+        let r = unsafe { f(&view(&p), &mut out) };
+        let stack = unsafe { out.take_stack(p.width, p.height) };
+        if r != 0 {
+            return Err(Error::Platform("finding things in front"));
+        }
+        let stack = stack.ok_or(Error::Platform("mattes of the wrong size"))?;
+        let bytes = unsafe { std::slice::from_raw_parts(stack.ptr, stack.len) };
+        let one = p.width * p.height;
+        let pictures = (0..stack.frames as usize)
+            .map(|i| Picture::from_u8(p.width, p.height, PixelFormat::new(Layout::Gray, 8), bytes[i * one..(i + 1) * one].to_vec()).ok_or(Error::Platform("mattes")))
+            .collect();
+        unsafe { dovo_img_pixels_free(stack) };
+        pictures
+    }
+
+    fn text_regions(&self, picture: &PictureRef<'_>) -> Result<Picture, Error> {
+        let f = self.0.and_then(|t| t.text_regions).ok_or(Error::Unsupported("finding text"))?;
+        let p = recipe::rgba8(picture)?;
+        let mut out = DovoImgPixels::EMPTY;
+        let r = unsafe { f(&view(&p), &mut out) };
+        let regions = unsafe { out.take(Layout::Gray) };
+        if r != 0 {
+            return Err(Error::Platform("finding text"));
+        }
+        regions.filter(|m| (m.width, m.height) == (p.width, p.height)).ok_or(Error::Platform("a text matte of the wrong size"))
     }
 
     fn text_path(&self, text: &str, font: &str, size: f64, max_width: f64, align: TextAlign) -> Result<Outline, Error> {
@@ -777,17 +814,18 @@ pub unsafe extern "C" fn dovo_img_preview(
 
 /// The subject of an 8-bit RGBA `picture` (straight alpha, as a preview hands it out) as gray
 /// mattes stacked top to bottom in `out` (release with dovo_img_pixels_free), each the picture's
-/// size, `out.frames` of them: all of the subject first, then each thing found in front on its own
-/// (DOVO_IMG_FEATURE_INSTANCES). A tap picks a thing by its matte; the result code (see
-/// dovo_img_job_error).
+/// size, `out.frames` of them: all of the subject first (its edge fitted to the picture, and with
+/// `flags` bit 0 the text near it kept), then each thing in front on its own, then (bit 0) each
+/// block of text on its own (DOVO_IMG_FEATURE_INSTANCES). A tap picks a thing by its matte; the
+/// result code (see dovo_img_job_error).
 ///
 /// # Safety
 /// `job` valid; `picture` NULL or valid, its `len` bytes readable; `out` writable.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn dovo_img_subject_instances(job: *const DovoImgJob, picture: *const DovoImgPixels, out: *mut DovoImgPixels) -> i32 {
+pub unsafe extern "C" fn dovo_img_subject_instances(job: *const DovoImgJob, picture: *const DovoImgPixels, flags: u32, out: *mut DovoImgPixels) -> i32 {
     unsafe { put(out, DovoImgPixels::EMPTY) };
     work(job, |_| {
-        if out.is_null() {
+        if out.is_null() || flags > 1 {
             return fail(ARGUMENT, "out");
         }
         let Some(p) = (unsafe { picture.as_ref() }) else { return fail(ARGUMENT, "picture") };
@@ -795,17 +833,16 @@ pub unsafe extern "C" fn dovo_img_subject_instances(job: *const DovoImgJob, pict
         if p.ptr.is_null() || p.channels != 4 || p.frames != 1 || w == 0 || h == 0 || w.checked_mul(h).and_then(|n| n.checked_mul(4)) != Some(p.len) {
             return fail(ARGUMENT, "picture");
         }
-        let Some(f) = lock(&TABLE).and_then(|t| t.subject_instances) else { return fail(UNSUPPORTED, "not supported: finding things in front") };
-        let mut made = DovoImgPixels::EMPTY;
-        let r = unsafe { f(p, &mut made) };
-        let mattes = unsafe { made.take_stack(w, h) };
-        match (r, mattes) {
-            (0, Some(m)) => {
-                unsafe { put(out, m) };
-                Ok(())
-            }
-            _ => fail(PLATFORM, "the system failed: finding things in front"),
-        }
+        let bytes = unsafe { std::slice::from_raw_parts(p.ptr, p.len) }.to_vec();
+        let Some(rgba) = Picture::from_u8(w, h, PixelFormat::new(Layout::Rgba, 8), bytes) else { return fail(ARGUMENT, "picture") };
+        let mattes = match subject::things(&Hooks::current(), &rgba, flags & 1 != 0) {
+            Ok(m) => m,
+            Err(Error::Unsupported(_)) => return fail(UNSUPPORTED, "not supported: finding the subject"),
+            Err(Error::Platform(_)) => return fail(PLATFORM, "the system failed: finding things in front"),
+            Err(e) => return engine(Err(e)),
+        };
+        unsafe { put(out, engine(pack(&mattes))?) };
+        Ok(())
     })
 }
 
