@@ -136,6 +136,10 @@ void main() {
       // The IJG licence asks binary distributions to say so in their documentation.
       expect(text('Image format references (JPEG, TIFF fax, WebP, colour)'),
           allOf(contains('based in part on the work of the Independent JPEG Group'), contains('Sam Leffler'), contains('Google Inc.')));
+      // The AFM files' terms must travel unmodified with anything made from them.
+      expect(text('Adobe font data (CFF, AFM, glyph list)'),
+          allOf(contains('Copyright 2002-2019 Adobe'), contains('that this paragraph is not modified')));
+      expect(text('Unicode Character Database'), contains('this copyright and permission notice appear'));
       expect(dovoBundledNotices.map((n) => n.name).toSet(), hasLength(dovoBundledNotices.length));
     });
 
