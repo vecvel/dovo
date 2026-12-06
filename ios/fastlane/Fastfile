@@ -27,7 +27,7 @@ platform :ios do
     return unless shots.empty?
 
     UI.user_error!("No screenshots in ios/#{relative_dir}: this lane uploads with overwrite_screenshots " \
-                   "and would delete the store screenshots. Regenerate them first (see ios/#{relative_dir}/README.md).")
+                   "and would delete the store screenshots. Put the store set back first.")
   end
 
   def next_build_number
