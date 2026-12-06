@@ -4,7 +4,7 @@
 // `EngineErrorCode` name, a path-free message and `{itemId?, mediaFingerprint?, retryable}`) and
 // delivered to Dart exactly once, on the main thread.
 
-import DovoMediaEngine
+import DovoEngine
 import Foundation
 
 enum GlueDispatch {

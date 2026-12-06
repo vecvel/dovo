@@ -8,7 +8,7 @@
 import AVFoundation
 import XCTest
 
-@testable import DovoMediaEngine
+@testable import DovoEngine
 @testable import dovo_render
 
 /// A session fake that records calls and posts `routeChangeNotification(.categoryChange)` on

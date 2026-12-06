@@ -1,7 +1,7 @@
 import AVFoundation
 import XCTest
 
-@testable import DovoMediaEngine
+@testable import DovoEngine
 @testable import dovo_render
 
 final class RampSeamDiagTests: XCTestCase {

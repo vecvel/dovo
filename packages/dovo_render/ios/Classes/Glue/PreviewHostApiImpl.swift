@@ -5,7 +5,7 @@
 // INT-07: after a successful `open` the current recording state is applied to every session, so a
 // session opened while a recording captures plays muted (RecordingMute.swift).
 
-import DovoMediaEngine
+import DovoEngine
 import Flutter
 import Foundation
 

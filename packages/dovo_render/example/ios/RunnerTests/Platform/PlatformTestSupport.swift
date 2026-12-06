@@ -3,7 +3,7 @@
 
 import XCTest
 
-@testable import DovoMediaEngine
+@testable import DovoEngine
 @testable import dovo_render
 
 /// An engine context over fresh temporary roots; [events] collects what the hub delivers.

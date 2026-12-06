@@ -2,8 +2,8 @@
 // Flutter host of Dovo's media engine. It holds only the plugin class, the Pigeon glue and host APIs
 // (src/main/kotlin/com/vecvel/dovo/render/: pigeon/ and glue/, including the message conversions
 // and Flutter's texture registry and activity binding). The engine itself (render code, shaders,
-// resources, manifest, JNI shim, Media3) is the library module `:dovo_media_engine`
-// (packages/dovo_media_engine/android), which every including build declares next to this module
+// resources, manifest, JNI shim, Media3) is the library module `:dovo_engine`
+// (packages/dovo_engine/android), which every including build declares next to this module
 // (settings.gradle.kts). minSdk stays 24, the app's floor.
 //
 // JVM tests run through the example host (packages/dovo_render/example/android, ENG-09):
@@ -79,7 +79,7 @@ kotlin {
 }
 
 dependencies {
-    implementation(project(":dovo_media_engine"))
+    implementation(project(":dovo_engine"))
 
     // JVM unit tests (src/test). org.json replaces the android.jar stubs for the engine code the
     // glue tests run (export records, plan decoding).

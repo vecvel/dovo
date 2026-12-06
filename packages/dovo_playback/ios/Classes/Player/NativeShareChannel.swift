@@ -5,7 +5,7 @@
 import CoreImage
 import Flutter
 import UIKit
-import DovoMediaEngine
+import DovoEngine
 
 final class NativeShareChannel: NSObject, FlutterStreamHandler {
   private static var instance: NativeShareChannel?

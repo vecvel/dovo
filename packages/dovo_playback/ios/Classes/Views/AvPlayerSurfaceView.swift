@@ -6,7 +6,7 @@
 import AVFoundation
 import Flutter
 import UIKit
-import DovoMediaEngine
+import DovoEngine
 
 final class AvPlayerSurfaceView: NSObject, FlutterPlatformView {
   private let layerView: AvPlayerLayerView

@@ -11,7 +11,7 @@
 import CoreImage
 import XCTest
 
-@testable import DovoMediaEngine
+@testable import DovoEngine
 @testable import dovo_render
 
 final class RenderMathVectorTests: XCTestCase {

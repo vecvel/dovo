@@ -4,7 +4,7 @@
 // editor roots (`projects/<id>/assets/recordings/`). `isRecording` answers
 // `RecordingMuteBridge.isRecording` on main; changes are `recordingChanged` events (RecordingMute.swift).
 
-import DovoMediaEngine
+import DovoEngine
 import Foundation
 
 final class RecorderHostApiImpl: RecorderHostApi {

@@ -1,6 +1,6 @@
 // Converts between the Flutter messages and the media engine's own player values.
 
-import DovoMediaEngine
+import DovoEngine
 
 extension NativePlayerOpenRequest {
   init(_ m: AvOpenRequest) {

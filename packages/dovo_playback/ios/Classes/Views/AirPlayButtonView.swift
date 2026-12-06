@@ -5,7 +5,7 @@
 import AVKit
 import Flutter
 import UIKit
-import DovoMediaEngine
+import DovoEngine
 
 final class AirPlayButtonView: NSObject, FlutterPlatformView {
   /// Cinema B red (DovoColors.primary).

@@ -14,8 +14,8 @@ environment:
 # The plugin: lib/src/bridge/ is the Dart side of the Pigeon bridge
 # (pigeons/engine_api.dart) to the render layer of Dovo's media engine; ios/ and android/ hold the
 # plugin class, the generated glue and the conversions to the engine's own values. The render layer
-# (packages/dovo_media_engine/apple/Render/, android/) builds in the engine: the DovoMediaEngine
-# Swift package and the :dovo_media_engine Gradle module.
+# (packages/dovo_engine/apple/Render/, android/) builds in the engine: the DovoEngine
+# Swift package and the :dovo_engine Gradle module.
 #
 # ARCH §4.2 rule 3: flutter, meta, collection, crypto, characters and dovo_data's files barrel only.
 dependencies:

@@ -27,5 +27,5 @@ include(":app")
 
 // Dovo's media engine: the Android library the dovo_render plugin depends on (not a Flutter plugin
 // itself, so the plugin loader does not include it).
-include(":dovo_media_engine")
-project(":dovo_media_engine").projectDir = file("../../../dovo_media_engine/android")
+include(":dovo_engine")
+project(":dovo_engine").projectDir = file("../../../dovo_engine/android")

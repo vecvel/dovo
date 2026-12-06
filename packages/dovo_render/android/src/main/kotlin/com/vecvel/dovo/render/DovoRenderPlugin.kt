@@ -1,5 +1,5 @@
 // The render engine plugin. On attach it installs the Pigeon host APIs and the
-// event stream (glue/GlueRegistrar) over the process-scoped EngineContext of dovo_media_engine; as
+// event stream (glue/GlueRegistrar) over the process-scoped EngineContext of dovo_engine; as
 // an ActivityAware plugin it hands the activity and Flutter's activity-result and permission-result
 // callbacks to EngineContext.activityHost (pickers, SAF, share, runtime permissions: AND-12..AND-15),
 // and tells the drop target to use the FlutterView as its host view.

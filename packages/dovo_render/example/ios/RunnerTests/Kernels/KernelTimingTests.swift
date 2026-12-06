@@ -7,14 +7,14 @@ import CoreImage
 import CoreVideo
 import XCTest
 
-@testable import DovoMediaEngine
+@testable import DovoEngine
 @testable import dovo_render
 
 final class KernelTimingTests: XCTestCase {
     func testKernelsLoadFromTheEngineResources() throws {
         let url = try Kernels.metallibURL()
         XCTAssertEqual(url.deletingLastPathComponent().lastPathComponent, "Prebuilt", url.path)
-        XCTAssertTrue(url.path.contains("DovoMediaEngine_DovoMediaEngine.bundle/"), url.path)
+        XCTAssertTrue(url.path.contains("DovoEngine_DovoEngine.bundle/"), url.path)
         XCTAssertTrue(url.lastPathComponent.hasPrefix(Kernels.metallibName))
         let k = try Kernels(metallibData: try Data(contentsOf: url))
         XCTAssertNotNil(k.look)

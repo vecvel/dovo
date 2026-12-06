@@ -11,7 +11,7 @@ depends only on `flutter`, `characters`, `collection`, `crypto`, `meta` and dovo
 barrel (ARCH §4.2 rule 3). The video editor's core compiles its projects to plans with these types.
 
 It is also the Flutter plugin (iOS + Android) that bridges the contract to the native render layer
-of `dovo_media_engine` (ENGINE_TODO §7.2 step 7): `lib/bridge.dart` and `lib/src/bridge/` hold
+of `dovo_engine` (ENGINE_TODO §7.2 step 7): `lib/bridge.dart` and `lib/src/bridge/` hold
 `MobileRenderEngine`, which implements the engine root over the Pigeon host APIs, the
 `EngineEventRouter` (one event stream, demultiplexed by session and job id with the ARCH §12.6
 rate limits), the mobile services and `error_mapper.dart` (every channel error becomes an
@@ -22,9 +22,9 @@ conversions between the messages and the engine's values in `EngineMessages.swif
 side of the engine's seams in `FlutterHost.swift`) and
 `android/src/main/kotlin/com/vecvel/dovo/render/` (`DovoRenderPlugin`, `glue/`, `pigeon/`). The
 render layer they drive is media engine code with its own plain values and no Flutter types:
-`packages/dovo_media_engine/apple/Render/` (built in the `DovoMediaEngine` Swift package)
-and `packages/dovo_media_engine/android/src/*/kotlin/com/vecvel/dovo/engine/render/` (the
-`:dovo_media_engine` Gradle module).
+`packages/dovo_engine/apple/Render/` (built in the `DovoEngine` Swift package)
+and `packages/dovo_engine/android/src/*/kotlin/com/vecvel/dovo/engine/render/` (the
+`:dovo_engine` Gradle module).
 
 The Pigeon surface is `pigeons/engine_api.dart` (pigeon ^29.0.0, callback-style `@asyncCallback`
 host methods). The generated Dart (`lib/src/bridge/pigeon/engine_api.g.dart`), Swift and Kotlin

@@ -37,7 +37,7 @@ PlaybackEngine createPlaybackEngine({
   return (createMpv ?? () => MpvPlaybackEngine(subtitleFontAssets: DovoFonts.files))();
 }
 
-/// Player UI overrides for the active platform: on iOS AVPlayer + DovoMediaEngine play everything,
+/// Player UI overrides for the active platform: on iOS AVPlayer + DovoEngine play everything,
 /// so no libmpv video widget renderer is needed.
 List<Override> playerOverrides({TargetPlatform? platform}) {
   final target = platform ?? defaultTargetPlatform;

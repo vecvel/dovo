@@ -10,7 +10,7 @@ import AVFoundation
 import VideoToolbox
 import XCTest
 
-@testable import DovoMediaEngine
+@testable import DovoEngine
 @testable import dovo_render
 
 /// Multi-pass test double: records the call and runs the final pass over the unchanged plan.

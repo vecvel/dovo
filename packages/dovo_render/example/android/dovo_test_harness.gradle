@@ -1,5 +1,5 @@
-// Native test harness of Dovo's media engine (Android library `:dovo_media_engine`,
-// packages/dovo_media_engine/android), applied by ../build.gradle.kts once its com.android.library
+// Native test harness of Dovo's media engine (Android library `:dovo_engine`,
+// packages/dovo_engine/android), applied by ../build.gradle.kts once its com.android.library
 // plugin is applied. It lives in the example host (not in the engine's build.gradle.kts) and only
 // adds test configuration; it never changes what the library ships. dovo_render's glue tests need
 // none of it (they run on the plugin's own test dependencies).

@@ -11,14 +11,14 @@ let package = Package(
     ],
     dependencies: [
         .package(name: "FlutterFramework", path: "../FlutterFramework"),
-        .package(name: "DovoMediaEngine", path: "DovoMediaEngine"),
+        .package(name: "DovoEngine", path: "DovoEngine"),
     ],
     targets: [
         .target(
             name: "dovo_playback",
             dependencies: [
                 .product(name: "FlutterFramework", package: "FlutterFramework"),
-                .product(name: "DovoMediaEngine", package: "DovoMediaEngine"),
+                .product(name: "DovoEngine", package: "DovoEngine"),
             ],
             resources: [
                 .process("Resources/PrivacyInfo.xcprivacy")

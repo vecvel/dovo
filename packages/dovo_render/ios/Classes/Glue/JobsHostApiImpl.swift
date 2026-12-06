@@ -4,7 +4,7 @@
 // through the render-preview service (IOS-19, which registers them with the JobRegistry), so
 // `cancelJob` and `setJobPriority` reach them through the registry like every other job.
 
-import DovoMediaEngine
+import DovoEngine
 import Foundation
 
 final class JobsHostApiImpl: JobsHostApi {
