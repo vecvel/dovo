@@ -1,36 +1,42 @@
-Dovo is one app for the files on your Android phone and tablet: videos, music, photos and documents. It has a player, a video editor and PDF tools built in, and everything runs on your device. There are no accounts, no ads and no tracking.
+Dovo is one app for the files on your Android phone and tablet: videos, music, photos and documents. It has a player, a video editor, photo tools and PDF tools built in, and everything runs on your device. There are no accounts, no ads and no tracking.
 
 FILES AND MEDIA HOME
-• Keep photos, videos, documents and other files in Dovo folders, imported from your gallery, your files or other apps. An import is a copy, so your originals stay as they are.
+• Keep photos, videos, documents and other files in Dovo folders, imported from Gallery, Files or other apps. An import is a copy, so your originals stay as they are.
 • Tabs for videos, photos, documents and folders, with search, sorting, favourites and your recent files.
 • Open a file with Dovo, or share files to Dovo from any app.
 • Recently deleted keeps removed files for 30 days.
 • Open ZIP archives and extract them.
 
 PLAYER
-• Plays MKV, MP4, MOV, WebM, AVI, TS and many more formats.
+• Plays MKV, MP4, MOV, WebM, AVI, TS and many more formats, including HDR video.
 • Subtitles and multiple audio tracks, with subtitle and audio delay.
 • Play links and streams (HTTP, HLS, DASH, RTSP, RTMP and more), and check a link before you play it.
-• Playback speed, A-B repeat, a 10-band equalizer and volume up to 300%.
-• Swipe for volume and seeking; double tap to skip.
+• Picture in Picture, casting, playback speed, A-B repeat and a 10-band equalizer.
+• Swipe for brightness, volume and seeking; double tap to skip.
 • Pick up where you left off, and keep Video Playlists.
-• Stats for nerds: resolution, frame rate, codecs, dropped frames and bitrate.
+• Share on Wi-Fi: play a video to people on the same network, in a browser or on another Dovo device, and watch together.
 
 VIDEO EDITOR
 • Trim, split, crop, speed and speed curves, transitions, text and titles, filters, adjustments, keyframes, masks, green screen, overlays, voiceover and music.
 • Auto captions are made on your device after a one-time speech model download, with styled captions, word timing and karaoke. Import and export caption files.
-• Export in any shape and frame rate, up to 4K where your phone supports it, with presets for common sizes.
+• Export in any shape, frame rate and resolution up to 4K, with presets for common sizes.
 • Your original videos and photos are never changed.
 
+PHOTO TOOLS
+Convert, Compress, Resize, Rotate, Remove background, Border and frame, Device frame, Combine photos, Contact sheet, Split into tiles, Wallpaper maker, Compare two photos, Colours in photo, Make GIF, GIF to photos, Photos to PDF and PDF to photos.
+• Many tools work on several photos at once.
+• Each tool saves a new file and leaves the original as it is.
+• Save to Dovo, Gallery or Files, or share the result.
+
 DOCUMENTS AND PDF
-• Read PDFs and text files in Dovo.
+• Read PDFs, text files and spreadsheets in Dovo, and preview Office files.
 • Organise pages, merge PDFs, annotate, sign and compress, all on your device.
-• Turn photos into a PDF.
 • Saved signatures stay on this device only.
 
 TOOLS
 • Media info: the details of any video, audio file, photo or document.
 • Speed test for download, upload and ping, and data usage estimates for streaming.
+• Speaker care: clean and test your speakers and microphone.
 • Storage: see what Dovo uses and clear what you don't need.
 
 PRIVACY

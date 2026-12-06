@@ -1,1 +1,1 @@
-The first release of Dovo: a home for your videos, photos and documents, with a player, a video editor and PDF tools, all working on your device.
+The first release of Dovo: a home for your videos, photos and documents, with a player, a video editor, 17 photo tools and PDF tools, all working on your device.
