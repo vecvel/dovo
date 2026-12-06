@@ -2,12 +2,13 @@
 # pictures in Rust, with a C interface every platform layer calls (include/dovo_core.h). One
 # workspace, one library: base (what every kind of media shares), av (audio, video and
 # subtitles), image (still pictures, not yet behind the C interface), font (font files, shaping,
-# subsetting and matching, not yet behind the C interface) and ffi (the C interface, the only
+# subsetting and matching, not yet behind the C interface), pdf (the PDF object layer: reading,
+# repair, encryption, editing and writing, not yet behind the C interface) and ffi (the C interface, the only
 # crate built as the library, libdovo_core). The C SIMD kernels in ../kernels/base and
 # ../kernels/av are built into the same library. Apple: build-apple.sh makes the xcframework
 # ../Package.swift links; Android: build-android.sh (cargo-ndk).
 [workspace]
-members = ["base", "av", "draw", "image", "font", "ffi"]
+members = ["base", "av", "draw", "image", "font", "pdf", "ffi"]
 resolver = "3"
 
 [profile.release]

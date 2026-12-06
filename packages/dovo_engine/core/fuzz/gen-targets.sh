@@ -1,7 +1,8 @@
 #!/bin/bash
 # Writes fuzz_targets/*.rs and the [[bin]] list in Cargo.toml: one target per entry of
 # READER_TARGETS and DECODER_TARGETS in src/lib.rs, IMAGE_TARGETS in src/image.rs, DRAW_TARGETS
-# in src/draw.rs, FONT_TARGETS in src/font.rs and KERNEL_TARGETS in src/kernels/mod.rs.
+# in src/draw.rs, FONT_TARGETS in src/font.rs, PDF_TARGETS in src/pdf.rs and KERNEL_TARGETS in
+# src/kernels/mod.rs.
 # Run after adding an entry there.
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -35,6 +36,9 @@ for t in $(grep -oE '"draw_[a-z0-9_]+"' src/draw.rs | cut -d'"' -f2 | sort -u); 
 done
 for t in $(grep -oE '^    "font_[a-z0-9_]+",' src/font.rs | cut -d'"' -f2); do
   target "$t" fuzz_font
+done
+for t in $(grep -oE '"pdf_[a-z0-9_]+"' src/pdf.rs | cut -d'"' -f2 | sort -u); do
+  target "$t" fuzz_pdf
 done
 for t in $(grep -oE '^    \("kernel_[a-z0-9_]+",' src/kernels/mod.rs | cut -d'"' -f2); do
   target "$t" fuzz_kernel

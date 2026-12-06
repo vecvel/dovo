@@ -3,7 +3,7 @@ name = "dovo_base"
 version = "1.2.0"
 edition = "2024"
 publish = false
-description = "Dovo media engine core, shared parts: byte sources, bit readers, inflate, Brotli, SHA-256, outlines, the fault guard, threads, channel layouts."
+description = "Dovo media engine core, shared parts: byte sources, bit readers, inflate, Brotli, SHA-256/384/512 and MD5, AES (CBC) and RC4, outlines, the fault guard, threads, channel layouts."
 license = "LicenseRef-Proprietary"
 
 [build-dependencies]
