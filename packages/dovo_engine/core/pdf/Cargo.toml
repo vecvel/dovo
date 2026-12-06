@@ -1,0 +1,10 @@
+[package]
+name = "dovo_pdf"
+version = "1.2.0"
+edition = "2024"
+publish = false
+description = "Dovo engine core, PDF objects: lexer and parser, cross-reference tables and streams with repair, filters, the standard security handler, the document model with an edit overlay, page-tree operations and the incremental and full writers."
+license = "LicenseRef-Proprietary"
+
+[dependencies]
+dovo_base = { path = "../base" }

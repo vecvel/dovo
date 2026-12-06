@@ -1,7 +1,9 @@
 //! Inflate: RFC 1951 deflate streams, raw or in RFC 1950 zlib framing.
 //!
-//! Prefix codes decode through two-level lookup tables (a 10-bit first level for literals and
-//! lengths, 8 bits for distances, a second level for longer codes) from a 64-bit bit buffer.
+//! Prefix codes decode through two-level lookup tables (a 9-bit first level for literals and
+//! lengths, 6 bits for distances, a second level for longer codes) from a 64-bit bit buffer. The
+//! first levels are kept small because every block builds its tables anew: PDF files hold
+//! thousands of streams of a few kilobytes each, where building took longer than decoding.
 //! [`Inflater`] hands its output out in pieces of any size, keeping only the 32 KB window the
 //! format can refer back to plus what it has decoded ahead, so a large picture's rows can be
 //! unfiltered as they come; [`inflate_zlib`] and [`inflate_raw`] give the whole output at once.
@@ -32,8 +34,8 @@ pub enum Framing {
 
 const WINDOW: usize = 32 * 1024;
 /// Bits looked up at once in the first table level.
-const LIT_ROOT: u32 = 10;
-const DIST_ROOT: u32 = 8;
+const LIT_ROOT: u32 = 9;
+const DIST_ROOT: u32 = 6;
 
 // A table entry: bits 0..8 the code's length (or, for a link, the second level's index bits),
 // bits 8..16 the kind, bits 16..32 the value (literal byte, length or distance base, or the
@@ -80,12 +82,15 @@ fn build_table(table: &mut Vec<u32>, lengths: &[u8], root: u32, entry_of: impl F
         code = (code + counts[len - 1] as u32) << 1;
         next[len] = code;
     }
+    debug_assert!(root <= LIT_ROOT && lengths.len() <= 288);
     let size = 1usize << root;
     table.clear();
     table.resize(size, entry(0, KIND_INVALID, 0));
-    // Second-level sizes: for each root prefix, the longest code under it.
-    let mut longest = vec![0u8; size];
-    let mut codes = vec![0u32; lengths.len()];
+    // Second-level sizes: for each root prefix, the longest code under it (roots are at most 10
+    // bits, alphabets at most 288 symbols).
+    let mut longest = [0u8; 1 << LIT_ROOT];
+    let longest = &mut longest[..size];
+    let mut codes = [0u32; 288];
     for (sym, &len) in lengths.iter().enumerate() {
         if len == 0 {
             continue;
@@ -317,6 +322,8 @@ const MAX_MATCH: usize = 258;
 /// bits (5), a distance code (15) and its extra bits (13) are 48 of the 56 a refill guarantees.
 fn fast_codes(bits: &mut Bits<'_>, lit: &[u32], dist: &[u32], buf: &mut [u8], mut i: usize, stop: usize) -> (Step, usize) {
     while i < stop {
+        // A symbol read with bits past the end of the input is damage: it isn't handed out.
+        let before = i;
         bits.refill();
         let mut e = lit[bits.peek(LIT_ROOT) as usize];
         if (e >> 8) & 0xFF == KIND_LINK {
@@ -354,26 +361,26 @@ fn fast_codes(bits: &mut Bits<'_>, lit: &[u32], dist: &[u32], buf: &mut [u8], mu
             }
             bits.consume(d & 0xFF);
             if (d >> 8) & 0x0F == KIND_INVALID {
-                return (Step::Failed(if bits.overran() { InflateError::Truncated } else { InflateError::Invalid }), i);
+                return if bits.overran() { (Step::Failed(InflateError::Truncated), before) } else { (Step::Failed(InflateError::Invalid), i) };
             }
             let dextra = (d >> 12) & 0x0F;
             let distance = (d >> 16) as usize + bits.peek(dextra) as usize;
             bits.consume(dextra);
             if distance > i {
-                return (Step::Failed(if bits.overran() { InflateError::Truncated } else { InflateError::Invalid }), i);
+                return if bits.overran() { (Step::Failed(InflateError::Truncated), before) } else { (Step::Failed(InflateError::Invalid), i) };
             }
             copy_match(buf, i, distance, length);
             i += length;
         } else if kind == KIND_END {
             if bits.overran() {
-                return (Step::Failed(InflateError::Truncated), i);
+                return (Step::Failed(InflateError::Truncated), before);
             }
             return (Step::End, i);
         } else {
-            return (Step::Failed(if bits.overran() { InflateError::Truncated } else { InflateError::Invalid }), i);
+            return if bits.overran() { (Step::Failed(InflateError::Truncated), before) } else { (Step::Failed(InflateError::Invalid), i) };
         }
         if bits.padded != 0 && bits.overran() {
-            return (Step::Failed(InflateError::Truncated), i);
+            return (Step::Failed(InflateError::Truncated), before);
         }
     }
     (Step::Stopped, i)
@@ -767,6 +774,25 @@ pub fn inflate_raw(raw: &[u8], limit: usize) -> Option<Vec<u8>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A stream cut anywhere hands out only bytes of the real output, then reports truncation.
+    #[test]
+    fn truncated_streams_give_a_prefix() {
+        let text: Vec<u8> = (0..20_000u32).map(|i| (i * 7 % 251) as u8 ^ (i / 997) as u8).collect();
+        let z = crate::compress::deflate::deflate(&text, 6);
+        for cut in (1..z.len()).step_by(7) {
+            let mut inf = Inflater::new(&z[..cut], Framing::Raw, u64::MAX);
+            let mut out = Vec::new();
+            let mut buf = [0u8; 4096];
+            while let Ok(n) = inf.read(&mut buf) {
+                if n == 0 {
+                    break;
+                }
+                out.extend_from_slice(&buf[..n]);
+            }
+            assert!(text.starts_with(&out), "cut at {cut}: {} bytes", out.len());
+        }
+    }
 
     #[test]
     fn stored_and_fixed_blocks() {
