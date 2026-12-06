@@ -828,7 +828,7 @@ fn insert_dotted_circles(buf: &mut Buffer, font: &Font) {
                 syllable: g.syllable,
                 ..GlyphInfo::default()
             });
-            buf.digest.add(glyph);
+            buf.glyphs.add(glyph);
             continue;
         }
         out.push(g);

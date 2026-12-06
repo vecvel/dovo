@@ -177,11 +177,6 @@ impl MaskPlan {
         self.own.iter().find(|o| o.0 == tag).map_or(0, |o| o.1)
     }
 
-    /// The global mask: the bits every glyph starts with.
-    pub fn global(&self) -> u32 {
-        self.global
-    }
-
     /// Sets every glyph's feature mask from the character it came from.
     pub fn apply(&self, info: &mut [GlyphInfo]) {
         for g in info.iter_mut() {

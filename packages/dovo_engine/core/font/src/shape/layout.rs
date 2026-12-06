@@ -177,6 +177,32 @@ impl Digest {
     }
 }
 
+/// The glyphs a buffer has held: exactly, as a bit set, and as a digest for lookups without an
+/// exact start set.
+#[derive(Clone, Debug, Default)]
+pub(super) struct GlyphSet {
+    digest: Digest,
+    bits: Vec<u64>,
+}
+
+impl GlyphSet {
+    pub fn of(glyphs: impl Iterator<Item = u16>) -> GlyphSet {
+        let mut set = GlyphSet::default();
+        glyphs.for_each(|g| set.add(g));
+        set
+    }
+
+    #[inline]
+    pub fn add(&mut self, glyph: u16) {
+        self.digest.add(glyph);
+        let w = glyph as usize / 64;
+        if w >= self.bits.len() {
+            self.bits.resize(w + 1, 0);
+        }
+        self.bits[w] |= 1 << (glyph % 64);
+    }
+}
+
 /// A class definition: classes for a run of glyphs (format 1) or for glyph ranges (format 2).
 /// Glyphs not listed are class 0.
 #[derive(Clone, Copy, Debug, Default)]
@@ -275,8 +301,25 @@ pub(super) struct Subtable<'a> {
     /// no words when the table's allowance was spent.
     bits: (u32, u32),
     /// Whether applying the subtable needs the glyph's coverage index (all but format 2 and 3
-    /// contexts, which only need to know the glyph is covered).
+    /// contexts and class pairs, which only need to know the glyph is covered).
     indexed: bool,
+    /// A class pair's first and second class definitions as arrays in the lookup's `dense`.
+    classes: [Dense; 2],
+}
+
+/// A class definition by ranges laid out as an array: glyphs `first..first + len` at `at`.
+#[derive(Clone, Copy, Debug, Default)]
+struct Dense {
+    at: u32,
+    first: u16,
+    len: u16,
+}
+
+/// What a GSUB or GPOS table may spend on lookup accelerators: words of coverage bit sets and
+/// entries of class arrays.
+struct Allowance {
+    bits: usize,
+    classes: usize,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -292,6 +335,8 @@ pub(super) struct Lookup<'a> {
     pub exact: Option<Box<[u64]>>,
     /// The subtables' coverages as bit sets (`Subtable::bits`).
     bits: Vec<u64>,
+    /// Class pairs' class definitions as arrays (`Subtable::classes`).
+    dense: Vec<u16>,
 }
 
 /// Lookups whose start glyphs all lie below this keep them as an exact bit set (at most 2 KB).
@@ -300,8 +345,19 @@ const EXACT_GLYPHS: usize = 0x4000;
 /// The words of subtable bit sets one GSUB or GPOS table may keep (256 KB); later subtables
 /// search their coverage after the digest.
 const SUBTABLE_BITS: usize = 32768;
+/// The class array entries one table may keep (256 KB); later class pairs search their ranges.
+const DENSE_CLASSES: usize = 131072;
 
 impl<'a> Lookup<'a> {
+    /// Whether the lookup may start at a glyph of `set`.
+    #[inline]
+    pub fn may_meet(&self, set: &GlyphSet) -> bool {
+        match &self.exact {
+            Some(exact) => exact.iter().zip(&set.bits).any(|(a, b)| a & b != 0),
+            None => self.digest.may_meet(&set.digest),
+        }
+    }
+
     /// The glyph's coverage index in `sub`, or 0 when the subtable doesn't use it; `None` when
     /// the glyph isn't covered.
     #[inline]
@@ -319,6 +375,40 @@ impl<'a> Lookup<'a> {
             return None;
         }
         sub.coverage.get(glyph)
+    }
+
+    /// Class `k` (0 first, 1 second) of `glyph` in a class pair, when the subtable keeps it as
+    /// an array.
+    #[inline]
+    pub fn pair_class(&self, sub: &Subtable<'a>, k: usize, glyph: u16) -> Option<u16> {
+        let d = sub.classes[k];
+        if d.len == 0 {
+            return None;
+        }
+        let i = glyph.wrapping_sub(d.first) as usize;
+        Some(if i < d.len as usize { self.dense.get(d.at as usize + i).copied().unwrap_or(0) } else { 0 })
+    }
+
+    /// Lays out a class definition by ranges as an array while `allowance` lasts; only sorted,
+    /// disjoint ranges (which searching reads the same way).
+    fn add_dense(&mut self, def: ClassDef, allowance: &mut usize) -> Dense {
+        let ClassDef::Ranges(a) = def else { return Dense::default() };
+        let ranges: Vec<(u16, u16, u16)> =
+            a.as_chunks::<6>().0.iter().map(|r| (u16::from_be_bytes([r[0], r[1]]), u16::from_be_bytes([r[2], r[3]]), u16::from_be_bytes([r[4], r[5]]))).collect();
+        let (Some(first), Some(last)) = (ranges.first(), ranges.last()) else { return Dense::default() };
+        let sorted = ranges.iter().all(|r| r.0 <= r.1) && ranges.windows(2).all(|w| w[0].1 < w[1].0);
+        let len = (last.1 - first.0) as usize + 1;
+        if !sorted || len > u16::MAX as usize || len > *allowance {
+            return Dense::default();
+        }
+        *allowance -= len;
+        let at = self.dense.len();
+        self.dense.resize(at + len, 0);
+        for &(start, end, class) in &ranges {
+            let from = at + (start - first.0) as usize;
+            self.dense[from..=from + (end - start) as usize].fill(class);
+        }
+        Dense { at: at as u32, first: first.0, len: len as u16 }
     }
 
     /// Adds the exact set of `coverage` to `bits` while `allowance` lasts.
@@ -388,9 +478,9 @@ impl<'a> LayoutTable<'a> {
         let variations = if minor >= 1 { offset32(data, 10) } else { None };
         let count = (u16_(lookup_list, 0).unwrap_or(0) as usize).min(MAX_LOOKUPS);
         let mut lookups = Vec::with_capacity(count);
-        let (mut budget, mut bits) = (MAX_SUBTABLES, SUBTABLE_BITS);
+        let (mut budget, mut allowance) = (MAX_SUBTABLES, Allowance { bits: SUBTABLE_BITS, classes: DENSE_CLASSES });
         for i in 0..count {
-            let l = offset16(lookup_list, 2 + i * 2).and_then(|t| parse_lookup(t, extension, mark_sets, &mut budget, &mut bits));
+            let l = offset16(lookup_list, 2 + i * 2).and_then(|t| parse_lookup(t, extension, mark_sets, &mut budget, &mut allowance));
             lookups.push(l.unwrap_or_default());
         }
         Some(LayoutTable { scripts, features, lookups, variations })
@@ -520,7 +610,7 @@ fn substitute_feature(subst: &[u8], index: u16) -> Option<&[u8]> {
     None
 }
 
-fn parse_lookup<'a>(t: &'a [u8], extension: u16, mark_sets: &[Coverage<'a>], budget: &mut usize, bits: &mut usize) -> Option<Lookup<'a>> {
+fn parse_lookup<'a>(t: &'a [u8], extension: u16, mark_sets: &[Coverage<'a>], budget: &mut usize, allowance: &mut Allowance) -> Option<Lookup<'a>> {
     let kind = u16_(t, 0)?;
     let flag = u16_(t, 2)?;
     let n = u16_(t, 4)? as usize;
@@ -530,7 +620,7 @@ fn parse_lookup<'a>(t: &'a [u8], extension: u16, mark_sets: &[Coverage<'a>], bud
     } else {
         None
     };
-    let mut lookup = Lookup { flag, filter, subtables: Vec::with_capacity(n.min(*budget)), digest: Digest::default(), exact: None, bits: Vec::new() };
+    let mut lookup = Lookup { flag, filter, subtables: Vec::with_capacity(n.min(*budget)), digest: Digest::default(), exact: None, bits: Vec::new(), dense: Vec::new() };
     for i in 0..n {
         if *budget == 0 {
             break;
@@ -555,11 +645,18 @@ fn parse_lookup<'a>(t: &'a [u8], extension: u16, mark_sets: &[Coverage<'a>], bud
         coverage.add_to_digest(&mut digest);
         lookup.digest.merge(&digest);
         let context = if extension == EXTENSION_GSUB { matches!(sub_kind, 5 | 6) } else { matches!(sub_kind, 7 | 8) };
-        let indexed = !(context && matches!(u16_(data, 0), Some(2 | 3)));
-        let sub_bits = lookup.add_bits(coverage, bits);
-        lookup.subtables.push(Subtable { kind: sub_kind, data, coverage, digest, bits: sub_bits, indexed });
+        let class_pair = extension == EXTENSION_GPOS && sub_kind == 2 && u16_(data, 0) == Some(2);
+        let indexed = !(class_pair || context && matches!(u16_(data, 0), Some(2 | 3)));
+        let sub_bits = lookup.add_bits(coverage, &mut allowance.bits);
+        let classes = if class_pair {
+            [ClassDef::at(data, 8), ClassDef::at(data, 10)].map(|def| lookup.add_dense(def, &mut allowance.classes))
+        } else {
+            [Dense::default(); 2]
+        };
+        lookup.subtables.push(Subtable { kind: sub_kind, data, coverage, digest, bits: sub_bits, indexed, classes });
     }
     lookup.bits.shrink_to_fit();
+    lookup.dense.shrink_to_fit();
     lookup.make_exact();
     Some(lookup)
 }

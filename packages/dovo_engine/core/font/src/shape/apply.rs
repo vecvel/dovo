@@ -215,7 +215,7 @@ impl<'p, 'a> Applier<'p, 'a> {
     pub fn run_stage(&mut self, entries: &[LookupEntry]) {
         for e in entries {
             let Some(lookup) = self.table.lookups.get(e.index as usize) else { continue };
-            if !lookup.digest.may_meet(&self.buf.digest) {
+            if !lookup.may_meet(&self.buf.glyphs) {
                 continue;
             }
             if self.gsub && lookup.subtables.iter().all(|s| s.kind == 8) {
@@ -311,7 +311,7 @@ impl<'p, 'a> Applier<'p, 'a> {
         out[0] = pos;
         let syllable = self.buf.info[pos].syllable;
         let mut j = pos;
-        for k in 1..n {
+        for (i, slot) in out[1..n].iter_mut().enumerate() {
             loop {
                 j += 1;
                 if j >= self.buf.len() || !self.spend(1) {
@@ -322,7 +322,7 @@ impl<'p, 'a> Applier<'p, 'a> {
                     continue;
                 }
                 let g = &self.buf.info[j];
-                if input.matches_at(k - 1, j, g.glyph) && g.mask & e.mask != 0 && self.in_syllable(e, syllable, j) {
+                if input.matches_at(i, j, g.glyph) && g.mask & e.mask != 0 && self.in_syllable(e, syllable, j) {
                     break;
                 }
                 if skip == Skip::Maybe {
@@ -330,7 +330,7 @@ impl<'p, 'a> Applier<'p, 'a> {
                 }
                 return None;
             }
-            out[k] = j;
+            *slot = j;
         }
         Some(n)
     }

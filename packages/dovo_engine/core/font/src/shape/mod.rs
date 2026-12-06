@@ -243,10 +243,8 @@ impl<'p, 'a> ShapePlan<'p, 'a> {
         let cx = Context {
             font: self.font,
             coords,
-            gdef: &self.gdef,
             masks: &self.plan.masks,
             rtl: self.rtl,
-            gsub_script: self.plan.gsub.script,
             gsub: self.gsub.as_ref(),
             plan: &self.plan,
         };

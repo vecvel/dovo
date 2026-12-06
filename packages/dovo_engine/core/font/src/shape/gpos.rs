@@ -32,7 +32,7 @@ impl<'p, 'a> Applier<'p, 'a> {
                 self.adjust(pos, v);
                 Some(pos + 1)
             }
-            2 => self.pair(lookup, e, d, ci, pos),
+            2 => self.pair(lookup, e, sub, ci, pos),
             3 => self.cursive(lookup, e, d, ci, pos),
             4 | 5 => self.mark_to_base(d, ci, pos, sub.kind == 5),
             6 => self.mark_to_mark(lookup, d, ci, pos),
@@ -84,7 +84,8 @@ impl<'p, 'a> Applier<'p, 'a> {
         Some((x, y))
     }
 
-    fn pair(&mut self, lookup: &Lookup, e: &LookupEntry, d: &[u8], ci: usize, pos: usize) -> Option<usize> {
+    fn pair(&mut self, lookup: &Lookup<'a>, e: &LookupEntry, sub: &Subtable<'a>, ci: usize, pos: usize) -> Option<usize> {
+        let d = sub.data;
         let (f1, f2) = (u16_(d, 4)?, u16_(d, 6)?);
         let (s1, s2) = (value_size(f1), value_size(f2));
         let j = self.next_glyph(lookup, e, pos)?;
@@ -115,8 +116,9 @@ impl<'p, 'a> Applier<'p, 'a> {
                 (self.value(set, found, f1)?, self.value(set, found + s1, f2)?)
             }
             2 => {
-                let c1 = ClassDef::at(d, 8).get(self.buf.info[pos].glyph) as usize;
-                let c2 = ClassDef::at(d, 10).get(second) as usize;
+                let first = self.buf.info[pos].glyph;
+                let c1 = lookup.pair_class(sub, 0, first).unwrap_or_else(|| ClassDef::at(d, 8).get(first)) as usize;
+                let c2 = lookup.pair_class(sub, 1, second).unwrap_or_else(|| ClassDef::at(d, 10).get(second)) as usize;
                 let (n1, n2) = (u16_(d, 12)? as usize, u16_(d, 14)? as usize);
                 if c1 >= n1 || c2 >= n2 {
                     return None;

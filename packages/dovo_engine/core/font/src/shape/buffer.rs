@@ -1,7 +1,7 @@
 //! The glyph buffer the shaping stages work on, in logical order.
 
 use super::gdef::{Gdef, class};
-use super::layout::Digest;
+use super::layout::GlyphSet;
 
 /// Per-glyph flags.
 pub(super) mod flag {
@@ -83,16 +83,15 @@ pub(super) struct Buffer {
     /// The longest the buffer may grow (multiple substitutions stop there).
     pub max_len: usize,
     /// Every glyph the buffer has held, so lookups that start at none of them are skipped.
-    pub digest: Digest,
+    pub glyphs: GlyphSet,
     next_lig_id: u8,
 }
 
 impl Buffer {
     pub fn new(info: Vec<GlyphInfo>) -> Buffer {
         let max_len = info.len().saturating_mul(16).max(1024);
-        let mut digest = Digest::default();
-        info.iter().for_each(|g| digest.add(g.glyph));
-        Buffer { info, pos: Vec::new(), max_len, digest, next_lig_id: 0 }
+        let glyphs = GlyphSet::of(info.iter().map(|g| g.glyph));
+        Buffer { info, pos: Vec::new(), max_len, glyphs, next_lig_id: 0 }
     }
 
     pub fn len(&self) -> usize {

@@ -12,7 +12,7 @@
 use super::super::Feature;
 use super::super::buffer::{Buffer, GlyphInfo};
 use super::super::gdef::Gdef;
-use super::super::layout::{Digest, u16_, u32_};
+use super::super::layout::{GlyphSet, u16_, u32_};
 use super::lookup::Lookup;
 use super::flag;
 use super::state::{DELETED_GLYPH, Entry, Machine, RangeFlags, Run, Seen, StateTable, drive};
@@ -156,9 +156,7 @@ impl<'a> Morx<'a> {
                 buf.info.reverse();
             }
         }
-        let mut digest = Digest::default();
-        buf.info.iter().for_each(|g| digest.add(g.glyph));
-        buf.digest = digest;
+        buf.glyphs = GlyphSet::of(buf.info.iter().map(|g| g.glyph));
     }
 
     /// The chain flags for the caller's features: for each chain, the flags of each range of

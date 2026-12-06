@@ -16,7 +16,6 @@
 
 use super::buffer::Buffer;
 use super::chars::Normalization;
-use super::gdef::Gdef;
 use super::indic::Indic;
 use super::layout::LayoutTable;
 use super::plan::{FeaturePlan, FeatureSet, MaskPlan};
@@ -29,11 +28,8 @@ use crate::parse::Tag;
 pub(super) struct Context<'x, 'a> {
     pub font: &'x Font<'a>,
     pub coords: &'x [i16],
-    pub gdef: &'x Gdef<'a>,
     pub masks: &'x MaskPlan,
     pub rtl: bool,
-    /// The GSUB script tag the font's lookups come from (`None` without GSUB or a script).
-    pub gsub_script: Option<Tag>,
     pub gsub: Option<&'x LayoutTable<'a>>,
     pub plan: &'x FeaturePlan,
 }
