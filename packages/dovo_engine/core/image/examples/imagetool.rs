@@ -27,7 +27,7 @@ use std::time::Instant;
 
 use dovo_base::compress::{deflate, inflate};
 use dovo_base::pixels::{Format, Layout, Limits, Picture, PictureRef};
-use dovo_image::compose::Path;
+use dovo_draw::Path;
 use dovo_image::formats::detect::{ImageFormat, detect};
 use dovo_image::formats::{Decoded, Error, Flow, gif, jpeg, png, tiff};
 use dovo_image::metadata::Metadata;

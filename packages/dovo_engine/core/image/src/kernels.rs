@@ -11,7 +11,6 @@ unsafe extern "C" {
     fn dovo_img_jpeg_up_h2v1(input: *const u8, width: usize, out: *mut u8);
     fn dovo_img_jpeg_up_h2v2(near: *const u8, far: *const u8, width: usize, out: *mut u8);
     fn dovo_img_jpeg_ycc_rgb(y: *const u8, cb: *const u8, cr: *const u8, width: usize, out: *mut u8);
-    fn dovo_img_over8(src: *const u8, src_pre: i32, dst: *mut u8, dst_channels: i32, dst_pre: i32, n: usize, opacity: f32);
 }
 
 /// The 8-bit inverse DCT of `coef` times `quant` (largest magnitude `qmax`) into 8 rows of
@@ -109,18 +108,6 @@ pub fn jpeg_ycc_rgb(y: &[u8], cb: &[u8], cr: &[u8], out: &mut [u8]) {
     assert!(cb.len() >= w && cr.len() >= w && out.len() >= 3 * w, "rows of the same width");
     // SAFETY: the kernel reads `w` samples of each row and writes `3 * w`.
     unsafe { dovo_img_jpeg_ycc_rgb(y.as_ptr(), cb.as_ptr(), cr.as_ptr(), w, out.as_mut_ptr()) }
-}
-
-/// 8-bit pixels of `src` (4 samples, alpha last; premultiplied when `src_pre`) composited
-/// source-over onto `dst` (3 samples without alpha or 4 with alpha last, by `dst_channels`;
-/// premultiplied when `dst_pre`), colours in the same order, the source scaled by `opacity`;
-/// as many pixels as `src` holds.
-#[inline]
-pub fn over8(src: &[u8], src_pre: bool, dst: &mut [u8], dst_channels: usize, dst_pre: bool, opacity: f32) {
-    let n = src.len() / 4;
-    assert!((dst_channels == 3 || dst_channels == 4) && dst.len() >= n * dst_channels, "rows of the same width");
-    // SAFETY: the kernel reads `n` pixels of `src` and reads and writes `n` of `dst`, checked above.
-    unsafe { dovo_img_over8(src.as_ptr(), src_pre as i32, dst.as_mut_ptr(), dst_channels as i32, dst_pre as i32, n, opacity) }
 }
 
 #[cfg(test)]

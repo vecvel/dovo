@@ -47,12 +47,13 @@ pub mod run;
 
 use std::sync::Arc;
 
+use dovo_draw::{Blend, Colour, FillRule, Operator, Paint, Path};
+
 use crate::color::{Cube, Intent, Space};
-use crate::compose::path::MaskSource;
-use crate::compose::{Blend, Colour, FillRule, Operator, Paint, Path};
 use crate::geometry::resize::{Filter, Options as ResizeOptions};
 use crate::geometry::warp::{Edge, Homography, Sampling};
 use crate::metadata::{Keep, Orientation};
+use crate::raster::MaskSource;
 
 pub use run::{Cache, Error, Input, Job, NoPlatform, Platform, TextAlign, animation_frames, preview, rgba8, run};
 

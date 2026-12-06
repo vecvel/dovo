@@ -15,6 +15,7 @@ members = ["."]
 [dependencies]
 dovo_av = { path = "../av" }
 dovo_base = { path = "../base" }
+dovo_draw = { path = "../draw" }
 dovo_font = { path = "../font" }
 dovo_image = { path = "../image" }
 libfuzzer-sys = { version = "0.4", optional = true }
@@ -240,6 +241,22 @@ bench = false
 [[bin]]
 name = "compress_inflate"
 path = "fuzz_targets/compress_inflate.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "draw_canvas"
+path = "fuzz_targets/draw_canvas.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "draw_path"
+path = "fuzz_targets/draw_path.rs"
 required-features = ["libfuzzer-sys"]
 test = false
 doc = false

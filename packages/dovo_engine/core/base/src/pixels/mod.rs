@@ -140,6 +140,62 @@ pub const fn chroma_len(len: usize, shift: u8) -> usize {
     (len + (1 << shift) - 1) >> shift
 }
 
+/// A sample type: `u8` (up to 8 bits) or `u16`.
+pub trait Sample: Copy + Default + Send + Sync + PartialEq + 'static {
+    fn to_f32(self) -> f32;
+    /// `v` rounded to the nearest sample and clamped to `0 ..= max`.
+    fn from_f32(v: f32, max: f32) -> Self;
+    fn to_u32(self) -> u32;
+    fn from_u32(v: u32) -> Self;
+}
+
+impl Sample for u8 {
+    #[inline(always)]
+    fn to_f32(self) -> f32 {
+        self as f32
+    }
+    #[inline(always)]
+    fn from_f32(v: f32, max: f32) -> u8 {
+        (v + 0.5).clamp(0.0, max) as u8
+    }
+    #[inline(always)]
+    fn to_u32(self) -> u32 {
+        self as u32
+    }
+    #[inline(always)]
+    fn from_u32(v: u32) -> u8 {
+        v as u8
+    }
+}
+
+impl Sample for u16 {
+    #[inline(always)]
+    fn to_f32(self) -> f32 {
+        self as f32
+    }
+    #[inline(always)]
+    fn from_f32(v: f32, max: f32) -> u16 {
+        (v + 0.5).clamp(0.0, max) as u16
+    }
+    #[inline(always)]
+    fn to_u32(self) -> u32 {
+        self as u32
+    }
+    #[inline(always)]
+    fn from_u32(v: u32) -> u16 {
+        v as u16
+    }
+}
+
+/// Index of the alpha channel within a pixel, if the layout has one.
+pub const fn alpha_index(layout: Layout) -> Option<usize> {
+    match layout {
+        Layout::GrayAlpha => Some(1),
+        Layout::Rgba | Layout::Bgra => Some(3),
+        _ => None,
+    }
+}
+
 /// Why a picture can't be made.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PictureError {

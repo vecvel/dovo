@@ -418,13 +418,14 @@ packages/dovo_engine/
 │   │                                audio_dts, audio_truehd                       (moved)
 │   ├── image/                       dovo_simd_jpeg: JPEG DCTs, quantise, colour
 │   │                                convert, upsampling; dovo_simd_jpeg_reduced:
-│   │                                the half-size inverse DCT; dovo_simd_compose:
-│   │                                source-over (built 2026-12-05). Measured, and
+│   │                                the half-size inverse DCT. Measured, and
 │   │                                no kernel because Rust already wins: PNG
 │   │                                filters, resize, warps, colour transforms
+│   ├── draw/                        dovo_simd_compose: source-over (built 2026-12-05,
+│   │                                moved from image/ 2026-12-06)
 │   └── swiftpm/module.modulemap
 │
-├── core/                            Rust workspace: members base, av, image, ffi
+├── core/                            Rust workspace: members base, av, draw, image, ffi
 │   ├── include/dovo_core.h          the one C interface
 │   ├── build-apple.sh               → Frameworks/DovoCore.xcframework   (unchanged)
 │   ├── build-android.sh             → target/android/<abi>/libdovo_core.a (unchanged)
@@ -488,8 +489,8 @@ packages/dovo_engine/
 │   │       ├── geometry/            resize (Resizer, windows), orient (turns, flips,
 │   │       │                        crop), warp (perspective, any angle, regions), split
 │   │       ├── filters/             blur, sharpen, convolve, noise, grain, edges: part 2
-│   │       ├── compose/             mod (blend modes, operators), path (shapes, masks),
-│   │       │                        blur (shadows)
+│   │       ├── raster.rs (masks)    shape masks and the draw conformance tests; shapes,
+│   │       │                        blend modes and shadows are draw's (below)
 │   │       └── pipeline/            mod (Op, Pipeline, Sink, previews), store (tiles in
 │   │                                memory or a scratch file)
 │   │                                (no animation/: frames are read and written by
@@ -503,12 +504,20 @@ packages/dovo_engine/
 │   │                                    scratch, progress, cancel), preview, frames, run a
 │   │                                    recipe into a file or memory, the platform table
 │   │
+│   ├── draw/                        the one 2D vector engine (2026-12-06): path, stroke
+│   │                                (caps, joins, dashes, hairlines), raster (exact-area
+│   │                                coverage in bands), canvas (clips, soft masks,
+│   │                                groups), paint (solid, gradients, image, Shader),
+│   │                                blend (16 modes), blur, picture (the photo
+│   │                                engine's compositing and shadows); depends on base
+│   │
 │   ├── image/src/recipe/            the recipe: one binary description of a whole job
 │   │                                (mod.rs the format and reader, run.rs the runner)
 │   │
 │   └── fuzz/fuzz_targets/           av_*.rs (today's), image_*.rs (every format, ops,
 │                                    pipeline, icc, animation, recipe), compress_*.rs,
-│                                    kernel_jpeg.rs, kernel_compose.rs
+│                                    draw_path.rs, draw_canvas.rs, kernel_jpeg.rs,
+│                                    kernel_compose.rs
 │
 ├── apple/Image/ImagePlatform.swift  the platform table on iOS: HEIC read and write through
 │                                    ImageIO, Vision subject mattes, Core Text outlines,
@@ -852,6 +861,7 @@ Rust workspace and its one library (§7.2), next to `av` and `image`, never a se
 
 ```
 packages/dovo_engine/core/
+├─ draw/    the 2D vector engine every renderer draws through (done 2026-12-06, see Progress)
 ├─ font/    read TrueType, OpenType, CFF, Type 1; cmap, metrics, glyph outlines; shaping; subset
 │           and embed; the catalog and the matcher (P1 read, P3 subset/embed, P6 shaping)
 ├─ layout/  lines and paragraphs from positioned glyphs (reading order), and line breaking and
@@ -865,8 +875,8 @@ ffi: dovo_pdf_* (open, describe, text, render, run operations into a file); dovo
 `document.dart`; UI in `dovo_documents`.
 ```
 
-The renderer draws through `image`'s compose and path code, its colour (ICC, CMYK) and its
-decoders. The fax reader (`formats/fax.rs`) already decodes CCITT.
+The renderer draws through `draw` (paths, strokes, clips, paint, blend modes, soft masks and
+groups), `image`'s colour (ICC, CMYK) and its decoders. The fax reader (`formats/fax.rs`) already decodes CCITT.
 
 ### Tools by phase
 
@@ -940,6 +950,23 @@ Per phase:
 
 ### Progress
 
+- [x] **Foundations: draw** (2026-12-06, branch `besaoct/draw-crate-73cee0`): `core/draw`
+      (`dovo_draw`), the app's one 2D vector engine, from ISO 32000-2 §8 and §11. Paths and
+      transforms; strokes with
+      butt, round and square caps, miter (with limit), round and bevel joins, dashes measured
+      along curves with ends square to them, hairlines one device pixel wide; clips (nonzero,
+      even-odd, nested); paint: solid, linear and radial gradients, an image sampler and an open
+      `Shader` trait; opacity, the 16 blend modes, soft masks, isolated and knockout groups.
+      Coverage is exact area (premultiplied RGBA, in bands of rows that equal the whole page
+      bit for bit); glyph outlines arrive through `dovo_base::outline::OutlineSink`. The photo
+      engine's shapes, masks, blend modes, shadows and the source-over kernel moved here from
+      `image` (old copies deleted). Proof: unit tests; `tool/draw/oracle.py` against
+      CoreGraphics and an exact reference (`exact.py`) on 40 scenes; fuzz targets `draw_path`
+      and `draw_canvas`; the photo tools' outputs within 50 dB PSNR of before. Measured on the
+      Mac: curves within 1/255 of exact at 0.001 px flattening (the default 0.05 px stays within
+      13/255); a busy A4 page at 150 dpi (4 000 fills, 3 000 strokes, 200 clips) 37 ms whole,
+      43 ms in 64-row bands (CoreGraphics 23 ms: follow-up); photo-tool fills on a 12 MP photo
+      0.5–1.2 ms (were 3.5–12.6 ms).
 - [x] **Foundations: font** (2026-12-06, branch `font-crate`): `core/font` (`dovo_font`, no FFI
       yet). Reads TrueType and OpenType (glyf, CFF, CFF2, collections), WOFF and WOFF 2.0 (Brotli
       and SHA-256 now in `base`), bare CFF (FontFile3) and Type 1 (PFA, PFB, eexec, seac); every

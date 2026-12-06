@@ -1,8 +1,9 @@
 # Core fuzzing
 
 libFuzzer targets (cargo-fuzz) for every container reader and every audio and video decoder in the
-core (`../av`, with `../base`), the still-picture readers and writers (`../image`), the font
-readers, shaper, subsetter and catalog (`../font`), and the deflate codec and the Brotli decoder. This is its own cargo workspace: the core's stable `cargo build` /
+core (`../av`, with `../base`), the still-picture readers and writers (`../image`), the vector drawing
+engine (`../draw`), the font readers, shaper, subsetter and catalog (`../font`), and the deflate codec
+and the Brotli decoder. This is its own cargo workspace: the core's stable `cargo build` /
 `cargo test` never build it. Running needs the nightly toolchain and cargo-fuzz:
 
     rustup toolchain install nightly
@@ -55,6 +56,13 @@ readers, shaper, subsetter and catalog (`../font`), and the deflate codec and th
   recipe that reads is previewed and, with an output, run over three small inputs (a turned camera
   JPEG, a three-frame GIF, an RGBA PNG) with a platform that finds subjects and sets text; saved
   files must read back whole, previews keep to the limits, and a cancelled run stops.
+- `draw_path`, `draw_canvas` (`src/draw.rs`): the vector drawing engine (`../draw`). `draw_path`
+  builds a path of any verbs (huge, tiny and non-finite coordinates included), a transform
+  (singular ones included) and a stroke (any width, caps, joins, miter limit and dashes); the
+  outline of a finite path must be finite and coverage must stay within 0..1 and match filled
+  whole and in bands. `draw_canvas` draws up to 24 operations (fills, strokes, nested clips,
+  groups, soft masks, gradients, every blend mode) on the whole page and band by band: pixels
+  must be finite and premultiplied, and every band must equal the same rows of the page.
 - `compress_inflate`: the first byte picks the framing (raw or zlib) and an output limit; the
   stream is decoded in one call and in pieces (input split in two, output read in chunks). Neither
   may go past its limit, and the two must agree on valid raw streams.
@@ -73,9 +81,8 @@ readers, shaper, subsetter and catalog (`../font`), and the deflate codec and th
   features) and UTF-8 text; every cluster must be a character boundary and every advance finite.
 - `font_catalog`: a font catalog's text; one that reads must write back to the same catalog, and
   every name in it is matched against it.
-- `kernel_*`: the C SIMD kernels (`../../kernels/av`, `../../kernels/image` for `jpeg` and `compose`, and
-  `../../kernels/base` for `crc32`), one
-  target per family: `transform` (MPEG IDCT, VC-1, WMV and X8 transforms, residual writers),
+- `kernel_*`: the C SIMD kernels (`../../kernels/av`, `../../kernels/image` for `jpeg`,
+  `../../kernels/draw` for `compose`, and `../../kernels/base` for `crc32`), one target per family: `transform` (MPEG IDCT, VC-1, WMV and X8 transforms, residual writers),
   `edge_filter` (VC-1 overlap and deblocking, WMV and X8 loop filters), `mc` (VC-1, MPEG-4, MPEG-1/2
   and WMV motion compensation), `vp9_itx`, `vp9_filter` (loop filter, sub-pixel and scaled
   prediction, averaging), `audio` (DTS synthesis and LFE, TrueHD filters), `jpeg` (inverse and
@@ -102,8 +109,8 @@ so every target, not only `kernel_*`, runs sanitized C. With `-p` it builds the 
 paths (`-U__aarch64__`, into `target/plain-c`), the code other CPUs run.
 
 Adding a reader or decoder: add it to `READER_TARGETS` or `DECODER_TARGETS` in `src/lib.rs` (a
-still-picture format: `IMAGE_TARGETS` in `src/image.rs`; a font parser: `FONT_TARGETS` in
-`src/font.rs`; a kernel: `KERNEL_TARGETS` in
+still-picture format: `IMAGE_TARGETS` in `src/image.rs`; a drawing check: `DRAW_TARGETS` in
+`src/draw.rs`; a font parser: `FONT_TARGETS` in `src/font.rs`; a kernel: `KERNEL_TARGETS` in
 `src/kernels/mod.rs` with its twin), then run `./gen-targets.sh` to
 write its `fuzz_targets/` file and `Cargo.toml` entry.
 

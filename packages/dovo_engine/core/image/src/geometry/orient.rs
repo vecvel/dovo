@@ -1,10 +1,11 @@
 //! Turning and mirroring by quarter turns (the eight EXIF orientations), and cropping. Exact:
 //! every sample is moved, none is computed.
 
-use dovo_base::pixels::{Limits, Picture, PictureRef, PlaneMut, PlaneRef};
+use dovo_base::pixels::{Limits, Picture, PictureRef, PlaneMut, PlaneRef, Sample};
+use dovo_base::threads::rows_mut;
 
 use crate::metadata::Orientation;
-use crate::raster::{OpError, Packed, PackedMut, Sample, new_like, packed, packed_mut, rows_mut};
+use crate::raster::{OpError, Packed, PackedMut, new_like, packed, packed_mut};
 
 /// Where output pixel (x, y) of a `w` × `h` source shown with `o` comes from.
 #[inline(always)]

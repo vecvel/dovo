@@ -1,4 +1,4 @@
-//! `kernel_compose`: source-over compositing of 8-bit pixels (`../../kernels/image`) against a
+//! `kernel_compose`: source-over compositing of 8-bit pixels (`../../kernels/draw`) against a
 //! twin written from the compositing equations: colours scaled to 0..1, straight ones
 //! premultiplied, the source scaled by the opacity, `co = cs + cb·(1 - αs)` for colour and alpha,
 //! alpha clamped to 0..1, straight results divided by it (times its reciprocal), each sample
@@ -9,7 +9,7 @@
 use super::{Input, same};
 
 unsafe extern "C" {
-    fn dovo_img_over8(src: *const u8, src_pre: i32, dst: *mut u8, dst_channels: i32, dst_pre: i32, n: usize, opacity: f32);
+    fn dovo_draw_over8(src: *const u8, src_pre: i32, dst: *mut u8, dst_channels: i32, dst_pre: i32, n: usize, opacity: f32);
 }
 
 fn to_sample(v: f32) -> u8 {
@@ -56,7 +56,7 @@ pub fn check(input: &mut Input) {
     let src: Vec<u8> = (0..n * 4).map(|_| input.edgy(0, 255) as u8).collect();
     let dst: Vec<u8> = (0..n * channels).map(|_| input.edgy(0, 255) as u8).collect();
     let mut got = dst.clone();
-    unsafe { dovo_img_over8(src.as_ptr(), src_pre as i32, got.as_mut_ptr(), channels as i32, dst_pre as i32, n, opacity) };
+    unsafe { dovo_draw_over8(src.as_ptr(), src_pre as i32, got.as_mut_ptr(), channels as i32, dst_pre as i32, n, opacity) };
     let mut want = dst;
     for (s, d) in src.as_chunks::<4>().0.iter().zip(want.chunks_exact_mut(channels)) {
         over_twin(s, src_pre, d, dst_alpha, dst_pre, opacity);

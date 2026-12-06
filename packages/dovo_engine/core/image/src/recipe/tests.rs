@@ -159,10 +159,10 @@ impl Platform for Fake {
         Ok(Picture::from_u8(w, h, PixelFormat::new(Layout::Gray, 8), (0..w * h).map(|i| if i % w < w / 2 { 255 } else { 0 }).collect()).unwrap())
     }
 
-    fn text_path(&self, text: &str, _font: &str, size: f64, _max_width: f64, _align: TextAlign) -> Result<crate::compose::Path, Error> {
-        let mut p = crate::compose::Path::new();
+    fn text_path(&self, text: &str, _font: &str, size: f64, _max_width: f64, _align: TextAlign) -> Result<dovo_draw::Path, Error> {
+        let mut p = dovo_draw::Path::new();
         for i in 0..text.chars().count() {
-            p.extend(&crate::compose::Path::rect(i as f64 * size, 0.0, size * 0.8, size));
+            p.extend(&dovo_draw::Path::rect(i as f64 * size, 0.0, size * 0.8, size));
         }
         Ok(p)
     }
@@ -212,7 +212,7 @@ fn reads_what_the_writer_writes_and_refuses_the_rest() {
 #[test]
 fn reads_the_dart_layers_chain_of_every_operation() {
     use crate::color::{Intent, Space};
-    use crate::compose::{Blend, FillRule, Operator};
+    use dovo_draw::{Blend, FillRule, Operator};
     let data = include_bytes!("../../../../../dovo_render/test_fixtures/image/chain_v1.dvir");
     let r = parse(data).unwrap();
     assert_eq!(r.base, Base::Input { input: 0, frame: 0 });

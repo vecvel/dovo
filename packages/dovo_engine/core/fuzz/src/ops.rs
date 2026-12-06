@@ -30,14 +30,14 @@ use dovo_base::pixels::{Alpha, Format, Layout, Limits, Picture};
 use dovo_image::color::profile::Curve;
 use dovo_image::color::quantize::{self, Dither};
 use dovo_image::color::{Cube, Intent, Profile, Space, Transform};
-use dovo_image::compose::path::MaskSource;
-use dovo_image::compose::{self, Blend, FillRule, Mask, Operator, Paint, Path, drop_shadow};
+use dovo_draw::{Blend, FillRule, Operator, Paint, Path, composite, drop_shadow, fill_mask};
 use dovo_image::formats::{Flow, gif, jpeg, png};
 use dovo_image::geometry::orient::inverse;
 use dovo_image::geometry::resize::{Filter, Options as ResizeOptions, Resizer, resize};
 use dovo_image::geometry::warp::{Edge, Homography, Sampling, perspective, rotate_by, warp};
 use dovo_image::geometry::{crop, flip, grid, orient, rotate, split};
 use dovo_image::metadata::{Metadata, Orientation};
+use dovo_image::raster::{MaskSource, mask_of};
 use dovo_image::pipeline::{self, Collect, Op, Pipeline, Source};
 
 use crate::image::{LIMITS, check_picture, rgba};
@@ -294,7 +294,7 @@ fn op(input: &mut Input, p: &Picture) -> Option<Picture> {
             let src = any_picture(input, 32);
             let mask = input.bool().then(|| path(input, w, h).fill(input.pick(&[FillRule::NonZero, FillRule::EvenOdd]), w, h, &LIMITS)).and_then(Result::ok);
             let (x, y) = (input.range(-40, 60) as isize, input.range(-40, 60) as isize);
-            compose::composite(&mut dst, &src.view(), x, y, mask.as_ref(), paint(input)).ok()?;
+            composite(&mut dst, &src.view(), x, y, mask.as_ref(), paint(input)).ok()?;
             assert_eq!((dst.width, dst.height, dst.format), (w, h, p.format), "composite size");
             Some(dst)
         }
@@ -303,7 +303,7 @@ fn op(input: &mut Input, p: &Picture) -> Option<Picture> {
             let m = path(input, w, h).fill(input.pick(&[FillRule::NonZero, FillRule::EvenOdd]), w, h, &LIMITS).ok()?;
             assert!(m.data.len() == m.width * m.height, "mask size");
             let m = if input.bool() { m.blur(input.range(0, 400) as f32 / 10.0, &LIMITS).ok()? } else { m };
-            compose::fill_mask(&mut dst, &m, colour(input), paint(input)).ok()?;
+            fill_mask(&mut dst, &m, colour(input), paint(input)).ok()?;
             Some(dst)
         }
         11 => {
@@ -314,7 +314,7 @@ fn op(input: &mut Input, p: &Picture) -> Option<Picture> {
             Some(dst)
         }
         12 => {
-            let m = Mask::from_picture(&v, input.pick(&[MaskSource::Alpha, MaskSource::Luminance])).ok()?;
+            let m = mask_of(&v, input.pick(&[MaskSource::Alpha, MaskSource::Luminance])).ok()?;
             assert_eq!((m.width, m.height, m.data.len()), (w, h, w * h), "mask of a picture");
             None
         }
