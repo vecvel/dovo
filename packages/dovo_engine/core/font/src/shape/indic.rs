@@ -1004,10 +1004,11 @@ impl<'x, 'a> Knowledge<'x, 'a> {
             let c = info[i].cat;
             if in_cats(&info[i], JOINERS | bit(cat::N) | bit(cat::RS) | bit(cat::CM) | bit(cat::H)) {
                 info[i].pos = last_pos;
-                if c == cat::H && info[i].pos == pos::PRE_M {
-                    if let Some(j) = (start..i).rev().find(|&j| info[j].pos != pos::PRE_M) {
-                        info[i].pos = info[j].pos;
-                    }
+                if c == cat::H
+                    && info[i].pos == pos::PRE_M
+                    && let Some(j) = (start..i).rev().find(|&j| info[j].pos != pos::PRE_M)
+                {
+                    info[i].pos = info[j].pos;
                 }
             } else if info[i].pos != pos::SMVD {
                 if c == cat::MPST && i > start && info[i - 1].cat == cat::SM {
@@ -1041,12 +1042,12 @@ impl<'x, 'a> Knowledge<'x, 'a> {
         // The base again; a run of several pre-base matras keeps its logical order.
         base = end;
         let (mut first_left, mut last_left) = (end, end);
-        for i in start..end {
-            if info[i].pos == pos::BASE_C {
+        for (i, g) in info.iter().enumerate().take(end).skip(start) {
+            if g.pos == pos::BASE_C {
                 base = i;
                 break;
             }
-            if info[i].pos == pos::PRE_M {
+            if g.pos == pos::PRE_M {
                 if first_left == end {
                     first_left = i;
                 }
@@ -1135,19 +1136,19 @@ impl<'x, 'a> Knowledge<'x, 'a> {
         let mut base = start;
         while base < end {
             if info[base].pos >= pos::BASE_C {
-                if try_pref && base + 1 < end {
-                    if let Some(i) = (base + 1..end).find(|&i| info[i].mask & self.pref != 0) {
-                        if !(info[i].flags & flag::SUBSTITUTED != 0 && ligated_alone(&info[i])) {
-                            base = i;
-                            while base < end && is_halant(&info[base]) {
-                                base += 1;
-                            }
-                            if base < end {
-                                info[base].pos = pos::BASE_C;
-                            }
-                            try_pref = false;
-                        }
+                if try_pref
+                    && base + 1 < end
+                    && let Some(i) = (base + 1..end).find(|&i| info[i].mask & self.pref != 0)
+                    && !(info[i].flags & flag::SUBSTITUTED != 0 && ligated_alone(&info[i]))
+                {
+                    base = i;
+                    while base < end && is_halant(&info[base]) {
+                        base += 1;
                     }
+                    if base < end {
+                        info[base].pos = pos::BASE_C;
+                    }
+                    try_pref = false;
                     if base == end {
                         break;
                     }
@@ -1243,22 +1244,22 @@ impl<'x, 'a> Knowledge<'x, 'a> {
 
         // A pre-base reordering consonant the font formed moves before the base, after the last
         // halant (and a joiner after it) before the base.
-        if try_pref && base + 1 < end {
-            if let Some(i) = (base + 1..end).find(|&i| info[i].mask & self.pref != 0)
-                && ligated_alone(&info[i])
-            {
-                let mut new_pos = base;
-                if !script.no_half_forms() {
-                    while new_pos > start && !is(&info[new_pos - 1], MATRAS | bit(cat::H)) {
-                        new_pos -= 1;
-                    }
+        if try_pref
+            && base + 1 < end
+            && let Some(i) = (base + 1..end).find(|&i| info[i].mask & self.pref != 0)
+            && ligated_alone(&info[i])
+        {
+            let mut new_pos = base;
+            if !script.no_half_forms() {
+                while new_pos > start && !is(&info[new_pos - 1], MATRAS | bit(cat::H)) {
+                    new_pos -= 1;
                 }
-                if new_pos > start && is_halant(&info[new_pos - 1]) && new_pos < end && is_joiner(&info[new_pos]) {
-                    new_pos += 1;
-                }
-                merge_clusters(info, new_pos, i + 1);
-                info[new_pos..=i].rotate_right(1);
             }
+            if new_pos > start && is_halant(&info[new_pos - 1]) && new_pos < end && is_joiner(&info[new_pos]) {
+                new_pos += 1;
+            }
+            merge_clusters(info, new_pos, i + 1);
+            info[new_pos..=i].rotate_right(1);
         }
 
         // A pre-base matra at the start of a word takes the 'init' form.
