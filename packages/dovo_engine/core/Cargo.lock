@@ -37,6 +37,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "dovo_font"
+version = "1.2.0"
+dependencies = [
+ "dovo_base",
+]
+
+[[package]]
 name = "dovo_image"
 version = "1.2.0"
 dependencies = [
