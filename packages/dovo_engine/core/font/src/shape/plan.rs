@@ -1,0 +1,282 @@
+//! The feature plan: which features are on, where in the text, and the lookups they run, stage by
+//! stage, for GSUB and GPOS.
+//!
+//! Every feature that is on gets bits in a glyph's 32-bit mask. Features that are simply on
+//! everywhere share bit 0; a feature with a value above 1, a byte range, or a per-character
+//! condition gets its own bits holding its value (0 = off for that glyph). A lookup runs on a
+//! glyph when the glyph's mask shares bits with the lookup's.
+
+use super::buffer::GlyphInfo;
+use super::chars::NEEDS_RTLM;
+use super::layout::LayoutTable;
+use super::Feature;
+use crate::parse::Tag;
+
+/// The bit every glyph carries; features on everywhere with value 1 use it.
+pub(super) const GLOBAL_BIT: u32 = 1;
+
+#[derive(Clone, Debug)]
+struct Request {
+    tag: Tag,
+    stage: u8,
+    /// The value everywhere outside `ranges` (0 = off).
+    global: u32,
+    /// (byte start, byte end, value).
+    ranges: Vec<(usize, usize, u32)>,
+    /// On only for characters flagged by the character stage ('rtlm').
+    per_char: bool,
+}
+
+/// The features a run asks for, collected stage by stage.
+#[derive(Clone, Debug, Default)]
+pub(super) struct FeatureSet {
+    requests: Vec<Request>,
+    stage: u8,
+}
+
+impl FeatureSet {
+    fn request(&mut self, tag: Tag) -> &mut Request {
+        let i = match self.requests.iter().position(|r| r.tag == tag) {
+            Some(i) => i,
+            None => {
+                let stage = self.stage;
+                self.requests.push(Request { tag, stage, global: 0, ranges: Vec::new(), per_char: false });
+                self.requests.len() - 1
+            }
+        };
+        &mut self.requests[i]
+    }
+
+    /// Turns a feature on everywhere, in the current stage unless an earlier stage has it.
+    pub fn enable(&mut self, tag: Tag) {
+        self.request(tag).global = 1;
+    }
+
+    /// Starts the next stage: its lookups run after every lookup of the stages before.
+    pub fn next_stage(&mut self) {
+        self.stage += 1;
+    }
+
+    /// A feature on only for the characters the character stage flags.
+    pub fn enable_per_char(&mut self, tag: Tag) {
+        self.request(tag).per_char = true;
+    }
+
+    /// A caller's feature setting: everywhere when it spans the whole text, else on its range.
+    pub fn user(&mut self, f: &Feature) {
+        let r = self.request(f.tag);
+        if f.start == 0 && f.end == usize::MAX {
+            r.global = f.value;
+            r.ranges.clear();
+        } else if f.start < f.end {
+            r.ranges.push((f.start, f.end, f.value));
+        }
+    }
+}
+
+/// A lookup to run and the mask bits that select the glyphs it runs on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct LookupEntry {
+    pub index: u16,
+    pub mask: u32,
+    /// Where the feature's value sits in the mask (alternate substitution picks by value).
+    pub shift: u8,
+}
+
+impl LookupEntry {
+    /// The feature value a glyph's mask carries for this lookup.
+    #[inline]
+    pub fn value(&self, mask: u32) -> u32 {
+        (mask & self.mask) >> self.shift
+    }
+}
+
+/// The lookups of one table, stage by stage.
+#[derive(Clone, Debug, Default)]
+pub(super) struct TablePlan {
+    pub stages: Vec<Vec<LookupEntry>>,
+    /// Whether the language system has a 'kern' feature that is on.
+    pub has_kern: bool,
+}
+
+#[derive(Clone, Copy, Debug)]
+struct Allocated {
+    shift: u8,
+    mask: u32,
+}
+
+/// What `FeatureSet` becomes once the font is known.
+#[derive(Clone, Debug, Default)]
+pub(super) struct MaskPlan {
+    global: u32,
+    /// (byte start, byte end, feature mask, value bits).
+    ranges: Vec<(usize, usize, u32, u32)>,
+    per_char: u32,
+    /// The mask of the 'kern' feature, for the `kern` table fallback.
+    pub kern: u32,
+}
+
+impl MaskPlan {
+    /// Sets every glyph's feature mask from the character it came from.
+    pub fn apply(&self, info: &mut [GlyphInfo]) {
+        for g in info.iter_mut() {
+            g.mask = self.global;
+            if g.flags & NEEDS_RTLM != 0 {
+                g.mask |= self.per_char;
+            }
+        }
+        for &(start, end, mask, bits) in &self.ranges {
+            for g in info.iter_mut() {
+                let c = g.cluster as usize;
+                if start <= c && c < end {
+                    g.mask = (g.mask & !mask) | bits;
+                }
+            }
+        }
+    }
+}
+
+/// Gives every feature that is on its mask bits.
+fn allocate(set: &FeatureSet) -> (Vec<Option<Allocated>>, MaskPlan) {
+    let mut masks = MaskPlan { global: GLOBAL_BIT, ..MaskPlan::default() };
+    let mut next = 1u32;
+    let mut out = Vec::with_capacity(set.requests.len());
+    for r in &set.requests {
+        let max = r.ranges.iter().map(|x| x.2).fold(r.global.max(r.per_char as u32), u32::max);
+        if max == 0 {
+            out.push(None);
+            continue;
+        }
+        let a = if r.global == 1 && r.ranges.is_empty() && !r.per_char {
+            Allocated { shift: 0, mask: GLOBAL_BIT }
+        } else {
+            let bits = 32 - max.leading_zeros();
+            if next + bits > 32 {
+                out.push(None); // out of mask bits: the feature stays off
+                continue;
+            }
+            let a = Allocated { shift: next as u8, mask: (((1u64 << bits) - 1) as u32) << next };
+            next += bits;
+            masks.global |= r.global << a.shift;
+            if r.per_char {
+                masks.per_char |= 1 << a.shift;
+            }
+            for &(s, e, v) in &r.ranges {
+                masks.ranges.push((s, e, a.mask, v << a.shift));
+            }
+            a
+        };
+        if r.tag == Tag(*b"kern") {
+            masks.kern = a.mask;
+        }
+        out.push(Some(a));
+    }
+    (out, masks)
+}
+
+/// The lookups `table` runs for the features of `set` in a script and language, at `coords`.
+fn table_plan(
+    table: &LayoutTable,
+    set: &FeatureSet,
+    allocated: &[Option<Allocated>],
+    script_tags: &[Tag],
+    language: Option<Tag>,
+    coords: &[i16],
+) -> TablePlan {
+    let mut plan = TablePlan::default();
+    let Some(lang_sys) = table.script(script_tags).and_then(|s| LayoutTable::lang_sys(s, language)) else {
+        return plan;
+    };
+    let substitutions = table.active_substitutions(coords);
+    let (required, indexes) = LayoutTable::lang_sys_features(lang_sys);
+    let indexes: Vec<u16> = indexes.collect();
+    let last_stage = set.requests.iter().map(|r| r.stage).max().unwrap_or(0);
+    // (stage, lookup, mask, shift)
+    let mut entries: Vec<(u8, u16, u32, u8)> = Vec::new();
+    if let Some(req) = required {
+        for l in table.feature_lookups(req, substitutions) {
+            entries.push((last_stage, l, GLOBAL_BIT, 0));
+        }
+    }
+    for (r, a) in set.requests.iter().zip(allocated) {
+        let Some(a) = a else { continue };
+        // The first feature of the language system with the tag.
+        let Some(&index) = indexes.iter().find(|&&i| table.feature_tag(i) == Some(r.tag)) else { continue };
+        if r.tag == Tag(*b"kern") {
+            plan.has_kern = true;
+        }
+        for l in table.feature_lookups(index, substitutions) {
+            entries.push((r.stage, l, a.mask, a.shift));
+        }
+    }
+    entries.sort_by_key(|e| (e.0, e.1));
+    for (stage, index, mask, shift) in entries {
+        while plan.stages.len() <= stage as usize {
+            plan.stages.push(Vec::new());
+        }
+        let s = &mut plan.stages[stage as usize];
+        // A lookup two features share runs once, on the glyphs of either.
+        match s.last_mut() {
+            Some(last) if last.index == index => last.mask |= mask,
+            _ => s.push(LookupEntry { index, mask, shift }),
+        }
+    }
+    plan
+}
+
+/// The plan for both tables.
+#[derive(Clone, Debug, Default)]
+pub(super) struct FeaturePlan {
+    pub gsub: TablePlan,
+    pub gpos: TablePlan,
+    pub masks: MaskPlan,
+}
+
+impl FeaturePlan {
+    pub fn new(
+        set: &FeatureSet,
+        gsub: Option<&LayoutTable>,
+        gpos: Option<&LayoutTable>,
+        script_tags: &[Tag],
+        language: Option<Tag>,
+        coords: &[i16],
+    ) -> FeaturePlan {
+        let (allocated, masks) = allocate(set);
+        let plan = |t: Option<&LayoutTable>| {
+            t.map(|t| table_plan(t, set, &allocated, script_tags, language, coords)).unwrap_or_default()
+        };
+        FeaturePlan { gsub: plan(gsub), gpos: plan(gpos), masks }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn masks_for_values_and_ranges() {
+        let mut set = FeatureSet::default();
+        set.enable(Tag(*b"liga"));
+        set.enable(Tag(*b"kern"));
+        set.user(&Feature { tag: Tag(*b"salt"), value: 3, start: 0, end: usize::MAX });
+        set.user(&Feature { tag: Tag(*b"liga"), value: 0, start: 2, end: 4 });
+        set.user(&Feature { tag: Tag(*b"smcp"), value: 0, start: 0, end: usize::MAX });
+        let (alloc, masks) = allocate(&set);
+        let liga = alloc[0].unwrap();
+        let kern = alloc[1].unwrap();
+        let salt = alloc[2].unwrap();
+        assert!(alloc[3].is_none());
+        assert_eq!(kern.mask, GLOBAL_BIT);
+        assert_eq!(masks.kern, GLOBAL_BIT);
+        assert_eq!((liga.shift, liga.mask), (1, 0b10));
+        assert_eq!((salt.shift, salt.mask), (2, 0b1100));
+        let mut info: Vec<GlyphInfo> = (0..5).map(|i| GlyphInfo { cluster: i, ..Default::default() }).collect();
+        masks.apply(&mut info);
+        let e = LookupEntry { index: 0, mask: salt.mask, shift: salt.shift };
+        assert_eq!(e.value(info[0].mask), 3);
+        assert_eq!(info[0].mask & liga.mask, liga.mask);
+        assert_eq!(info[2].mask & liga.mask, 0);
+        assert_eq!(info[3].mask & liga.mask, 0);
+        assert_eq!(info[4].mask & liga.mask, liga.mask);
+    }
+}

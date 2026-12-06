@@ -12,7 +12,10 @@ void main() {
       expect(names, isNot(contains(libmpv)), reason: 'libmpv is not in the iOS app');
     }
     expect(names, isNot(contains('SQLite')), reason: 'iOS uses the OS SQLite');
-    expect(names, containsAll(['whisper.cpp and ggml', 'dav1d']));
+    expect(
+        names,
+        containsAll(
+            ['whisper.cpp and ggml', 'dav1d', 'Adobe font data (CFF, AFM, glyph list)', 'Unicode Character Database']));
   });
 
   test('Android keeps its own notices', () {
