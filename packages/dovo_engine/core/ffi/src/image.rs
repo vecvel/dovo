@@ -11,7 +11,7 @@ use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use dovo_base::pixels::{Format as PixelFormat, Layout, Limits, Picture, PictureRef, Plane, PlaneData, bytes_for};
-use dovo_image::compose::Path as Outline;
+use dovo_draw::Path as Outline;
 use dovo_image::formats::detect::ImageFormat;
 use dovo_image::formats::probe::{Probe, probe};
 use dovo_image::formats::{self, Decoded, jpeg};

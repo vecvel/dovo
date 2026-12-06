@@ -9,10 +9,10 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use dovo_base::pixels::{Format as PixelFormat, Layout, Limits, Picture, PictureRef};
+use dovo_draw::Path;
 
 use super::{Base, Format, FrameRef, Frames, Output, Recipe, Step};
 use crate::color::{Profile, Space, Transform};
-use crate::compose::{Mask, Path};
 use crate::formats::detect::ImageFormat;
 use crate::formats::probe::probe;
 use crate::formats::{self, Band, Flow};
@@ -49,6 +49,12 @@ impl From<formats::Error> for Error {
 impl From<OpError> for Error {
     fn from(e: OpError) -> Error {
         Error::Op(e)
+    }
+}
+
+impl From<dovo_draw::Error> for Error {
+    fn from(e: dovo_draw::Error) -> Error {
+        Error::Op(e.into())
     }
 }
 
@@ -313,7 +319,7 @@ impl<'a> Ctx<'a> {
                         Some(m) => m,
                         None => {
                             let whole = self.layer(*input, 0, &[])?;
-                            let mask = Mask::from_picture(&whole.view(), *source)?;
+                            let mask = crate::raster::mask_of(&whole.view(), *source)?;
                             let m = Arc::new(Picture::from_u8(mask.width, mask.height, PixelFormat::new(Layout::Gray, 8), mask.data).ok_or(OpError::Invalid("matte"))?);
                             self.cache.put(key, m.clone());
                             m
@@ -340,7 +346,7 @@ impl<'a> Ctx<'a> {
                 }
                 Step::Text { text, font, size, x, y, max_width, align, colour, paint } => {
                     let path = self.platform.text_path(text, font, *size, *max_width, *align)?;
-                    Op::Shape { path: path.transformed([1.0, 0.0, *x, 0.0, 1.0, *y]), rule: crate::compose::FillRule::NonZero, colour: *colour, paint: *paint }
+                    Op::Shape { path: path.transformed(&dovo_draw::Transform::translate(*x, *y)), rule: dovo_draw::FillRule::NonZero, colour: *colour, paint: *paint }
                 }
             };
             ops.push(op);
@@ -621,7 +627,7 @@ fn fitted(p: Picture, (w, h): (usize, usize), limits: &Limits) -> Result<Picture
     let r = crate::geometry::resize(&p.view(), fw.max(1), fh.max(1), ResizeOptions { filter: Filter::Lanczos3, linear_light: false }, limits)?;
     let rgba = Picture::from_u8(r.width, r.height, PixelFormat::new(Layout::Rgba, 8), crate::raster::rgba8(&r.view())?.into_flattened()).ok_or(OpError::Invalid("frame"))?;
     let mut out = Picture::new(w, h, PixelFormat::new(Layout::Rgba, 8), limits)?;
-    crate::compose::composite(&mut out, &rgba.view(), ((w - fw) / 2) as isize, ((h - fh) / 2) as isize, None, Default::default())?;
+    dovo_draw::composite(&mut out, &rgba.view(), ((w - fw) / 2) as isize, ((h - fh) / 2) as isize, None, Default::default())?;
     Ok(out)
 }
 

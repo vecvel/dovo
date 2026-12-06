@@ -4,9 +4,9 @@
 //! conversions use them as precomputed device links; looks come as `.cube` files (3D tables,
 //! or a 1D table per channel).
 
-use dovo_base::pixels::{Limits, Picture, PictureRef};
+use dovo_base::pixels::{Limits, Picture, PictureRef, Sample};
 
-use crate::raster::{OpError, Packed, PackedMut, Sample, is_rgb, new_like, packed, packed_mut};
+use crate::raster::{OpError, Packed, PackedMut, is_rgb, new_like, packed, packed_mut};
 
 /// A table of `outputs` values (0..1) at `size` points along each of `inputs` inputs, the first
 /// input varying slowest.
@@ -216,7 +216,7 @@ impl Cube {
             let stride = d.stride;
             let w = s.width / ch;
             let pixels = w * s.height;
-            crate::raster::rows_mut(d.data, stride, s.height, pixels, |y, row| {
+            dovo_base::threads::rows_mut(d.data, stride, s.height, pixels, |y, row| {
                 for (o, i) in row[..w * ch].chunks_exact_mut(ch).zip(s.row(y).chunks_exact(ch)) {
                     let (r, b) = if bgr { (2, 0) } else { (0, 2) };
                     let v = cube.eval([i[r].to_f32() / max, i[1].to_f32() / max, i[b].to_f32() / max]);

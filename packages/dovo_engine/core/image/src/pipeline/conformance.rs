@@ -11,9 +11,9 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
 
 use dovo_base::pixels::{Format, Limits, Picture};
+use dovo_draw::Blend;
 
 use super::*;
-use crate::compose::Blend;
 use crate::conformance::env;
 use crate::formats::jpeg;
 use crate::geometry::resize::resize;

@@ -7,7 +7,7 @@
 # ../kernels/av are built into the same library. Apple: build-apple.sh makes the xcframework
 # ../Package.swift links; Android: build-android.sh (cargo-ndk).
 [workspace]
-members = ["base", "av", "image", "font", "ffi"]
+members = ["base", "av", "draw", "image", "font", "ffi"]
 resolver = "3"
 
 [profile.release]

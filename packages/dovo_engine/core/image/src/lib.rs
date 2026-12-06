@@ -6,7 +6,6 @@
 //! out in bands as they finish, so a later stage can work on a large picture a piece at a time.
 
 pub mod color;
-pub mod compose;
 pub mod formats;
 pub mod geometry;
 mod kernels;
@@ -18,3 +17,5 @@ pub mod subject;
 
 #[cfg(test)]
 mod conformance;
+#[cfg(test)]
+mod draw_conformance;

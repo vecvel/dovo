@@ -1,9 +1,10 @@
+use dovo_base::pixels::PictureRef;
+use dovo_draw::Path;
+
 use super::*;
-use crate::compose::Path;
 use crate::formats::Decoded;
 use crate::metadata::Metadata;
 use crate::recipe::TextAlign;
-use dovo_base::pixels::PictureRef;
 
 const W: usize = 200;
 const H: usize = 100;

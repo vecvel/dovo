@@ -9,6 +9,7 @@ license = "LicenseRef-Proprietary"
 [dependencies]
 dovo_av = { path = "../av" }
 dovo_base = { path = "../base" }
+dovo_draw = { path = "../draw" }
 
 [build-dependencies]
 cc = "1"

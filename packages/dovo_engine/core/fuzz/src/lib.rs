@@ -6,7 +6,7 @@
 //! Decoder inputs are structured (see [`DecoderInput`]): a small header chooses the codec variant
 //! and the track fields, and the rest is a stream of operations, mostly packets. The seed tool
 //! (`examples/make_seeds.rs`) writes real tracks in the same form. The still-picture and deflate
-//! targets are in [`image`], the font engine's in [`font`], the C kernels' twin checks in
+//! targets are in [`image`], the vector drawing targets in [`draw`], the font engine's in [`font`], the C kernels' twin checks in
 //! [`kernels`].
 
 use std::collections::HashSet;
@@ -17,11 +17,13 @@ use dovo_av::decoders::{audio, video};
 use dovo_av::types::{self, Container, Reader, Track, TrackKind};
 use dovo_base::io::{MemorySource, Source};
 
+pub mod draw;
 pub mod font;
 pub mod image;
 pub mod kernels;
 pub mod ops;
 pub mod recipe;
+pub use draw::{DRAW_TARGETS, fuzz_draw};
 pub use font::{FONT_TARGETS, fuzz_font};
 pub use image::{IMAGE_TARGETS, fuzz_image};
 pub use kernels::fuzz_kernel;

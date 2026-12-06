@@ -1,7 +1,8 @@
 //! What the operations share: the error they return, the packed pictures they work on (one plane
 //! of `u8` or `u16` samples, every channel of a pixel together), and running rows on all cores.
 
-use dovo_base::pixels::{Alpha, Format, Layout, Limits, Picture, PictureError, PictureRef, PlaneMut, PlaneRef};
+use dovo_base::pixels::{Alpha, Format, Layout, Limits, Picture, PictureError, PictureRef, PlaneMut, PlaneRef, alpha_index};
+use dovo_draw::Mask;
 
 /// Why an operation couldn't run.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -22,51 +23,46 @@ impl From<PictureError> for OpError {
     }
 }
 
-/// A sample type: `u8` (up to 8 bits) or `u16`.
-pub trait Sample: Copy + Default + Send + Sync + PartialEq + 'static {
-    fn to_f32(self) -> f32;
-    /// `v` rounded to the nearest sample and clamped to `0 ..= max`.
-    fn from_f32(v: f32, max: f32) -> Self;
-    fn to_u32(self) -> u32;
-    fn from_u32(v: u32) -> Self;
-}
-
-impl Sample for u8 {
-    #[inline(always)]
-    fn to_f32(self) -> f32 {
-        self as f32
-    }
-    #[inline(always)]
-    fn from_f32(v: f32, max: f32) -> u8 {
-        (v + 0.5).clamp(0.0, max) as u8
-    }
-    #[inline(always)]
-    fn to_u32(self) -> u32 {
-        self as u32
-    }
-    #[inline(always)]
-    fn from_u32(v: u32) -> u8 {
-        v as u8
+impl From<dovo_draw::Error> for OpError {
+    fn from(e: dovo_draw::Error) -> OpError {
+        match e {
+            dovo_draw::Error::Layout(s) => OpError::Layout(s),
+            dovo_draw::Error::Invalid(s) => OpError::Invalid(s),
+            dovo_draw::Error::TooLarge(e) => OpError::TooLarge(e),
+        }
     }
 }
 
-impl Sample for u16 {
-    #[inline(always)]
-    fn to_f32(self) -> f32 {
-        self as f32
-    }
-    #[inline(always)]
-    fn from_f32(v: f32, max: f32) -> u16 {
-        (v + 0.5).clamp(0.0, max) as u16
-    }
-    #[inline(always)]
-    fn to_u32(self) -> u32 {
-        self as u32
-    }
-    #[inline(always)]
-    fn from_u32(v: u32) -> u16 {
-        v as u16
-    }
+/// What of a picture becomes a mask's coverage.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MaskSource {
+    /// The alpha channel (opaque everywhere without one).
+    Alpha,
+    /// The luma (BT.709) of the colour, times alpha.
+    Luminance,
+}
+
+/// A gray or RGB picture as a mask at `(0, 0)`.
+pub fn mask_of(p: &PictureRef<'_>, source: MaskSource) -> Result<Mask, OpError> {
+    let rgba = rgba8(p)?;
+    let has_alpha = alpha_index(p.format.layout).is_some();
+    let data = rgba
+        .iter()
+        .map(|px| match source {
+            MaskSource::Alpha => {
+                if has_alpha {
+                    px[3]
+                } else {
+                    255
+                }
+            }
+            MaskSource::Luminance => {
+                let l = 0.2126 * px[0] as f32 + 0.7152 * px[1] as f32 + 0.0722 * px[2] as f32;
+                (l * px[3] as f32 / 255.0 + 0.5) as u8
+            }
+        })
+        .collect();
+    Ok(Mask { x: 0, y: 0, width: p.width, height: p.height, data })
 }
 
 /// The plane of a packed picture, by sample type.
@@ -102,15 +98,6 @@ pub fn packed_mut(p: &mut Picture) -> Result<PackedMut<'_>, OpError> {
     }
     if p.format.wide() { p.plane_u16_mut(0).map(PackedMut::U16) } else { p.plane_u8_mut(0).map(PackedMut::U8) }
         .ok_or(OpError::Layout("a picture without samples"))
-}
-
-/// Index of the alpha channel within a pixel, if the layout has one.
-pub const fn alpha_index(layout: Layout) -> Option<usize> {
-    match layout {
-        Layout::GrayAlpha => Some(1),
-        Layout::Rgba | Layout::Bgra => Some(3),
-        _ => None,
-    }
 }
 
 /// Whether the colour channels are RGB in some order (not gray, not CMYK).
@@ -168,38 +155,16 @@ pub fn rgba8(p: &PictureRef<'_>) -> Result<Vec<[u8; 4]>, OpError> {
     Ok(out)
 }
 
-/// Pictures from this many pixels on are worked on all cores.
-pub const PARALLEL_PIXELS: usize = 1 << 18;
+#[cfg(test)]
+mod tests {
+    use super::*;
 
-/// Threads for a job over `pixels` pixels in `rows` rows.
-pub fn threads_for(pixels: usize, rows: usize) -> usize {
-    if pixels < PARALLEL_PIXELS { 1 } else { dovo_base::threads::cores().min(rows).max(1) }
-}
-
-/// Calls `f(y, row)` for each `stride`-sample row of `out` (the last may be shorter but holds
-/// `width` samples), on all cores in bands when there are `pixels` or more.
-pub fn rows_mut<T: Send>(out: &mut [T], stride: usize, height: usize, pixels: usize, f: impl Fn(usize, &mut [T]) + Sync) {
-    if stride == 0 || height == 0 {
-        return;
+    #[test]
+    fn masks_from_pictures() {
+        let p = Picture::from_u8(2, 1, Format::new(Layout::Rgba, 8), vec![255, 255, 255, 128, 255, 0, 0, 255]).unwrap();
+        assert_eq!(mask_of(&p.view(), MaskSource::Alpha).unwrap().data, [128, 255]);
+        assert_eq!(mask_of(&p.view(), MaskSource::Luminance).unwrap().data, [128, 54]);
+        let g = Picture::from_u8(1, 1, Format::new(Layout::Gray, 8), vec![9]).unwrap();
+        assert_eq!(mask_of(&g.view(), MaskSource::Alpha).unwrap().data, [255]);
     }
-    let threads = threads_for(pixels, height);
-    let band = height.div_ceil(threads);
-    if threads <= 1 {
-        for (y, row) in out.chunks_mut(stride).take(height).enumerate() {
-            f(y, row);
-        }
-        return;
-    }
-    std::thread::scope(|scope| {
-        for (i, rows) in out.chunks_mut(band * stride).enumerate() {
-            let f = &f;
-            scope.spawn(move || {
-                for (y, row) in rows.chunks_mut(stride).enumerate() {
-                    if i * band + y < height {
-                        f(i * band + y, row);
-                    }
-                }
-            });
-        }
-    });
 }

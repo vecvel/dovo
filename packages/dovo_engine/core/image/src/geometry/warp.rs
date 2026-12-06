@@ -7,10 +7,11 @@
 //! (from the map's local scale), so shrinking doesn't alias. Coordinates are continuous: pixel
 //! (x, y) covers [x, x + 1) × [y, y + 1), its centre at (x + 0.5, y + 0.5).
 
-use dovo_base::pixels::{Limits, Picture, PictureRef, PlaneMut, PlaneRef};
+use dovo_base::pixels::{Limits, Picture, PictureRef, PlaneMut, PlaneRef, Sample, alpha_index};
+use dovo_base::threads::rows_mut;
 
 use super::split::Rect;
-use crate::raster::{OpError, Packed, PackedMut, Sample, alpha_index, new_like, packed, packed_mut, rows_mut};
+use crate::raster::{OpError, Packed, PackedMut, new_like, packed, packed_mut};
 
 /// A projective map: (x, y) to ((a x + b y + c) / (g x + h y + i), (d x + e y + f) / (g x + h y + i)).
 #[derive(Clone, Copy, Debug, PartialEq)]
