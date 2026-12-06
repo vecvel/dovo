@@ -18,6 +18,7 @@ dovo_base = { path = "../base" }
 dovo_draw = { path = "../draw" }
 dovo_font = { path = "../font" }
 dovo_image = { path = "../image" }
+dovo_pdf = { path = "../pdf" }
 libfuzzer-sys = { version = "0.4", optional = true }
 
 [features]
@@ -497,6 +498,46 @@ bench = false
 [[bin]]
 name = "kernel_vp9_itx"
 path = "fuzz_targets/kernel_vp9_itx.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "pdf_crypt"
+path = "fuzz_targets/pdf_crypt.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "pdf_filters"
+path = "fuzz_targets/pdf_filters.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "pdf_parser"
+path = "fuzz_targets/pdf_parser.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "pdf_write"
+path = "fuzz_targets/pdf_write.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "pdf_xref"
+path = "fuzz_targets/pdf_xref.rs"
 required-features = ["libfuzzer-sys"]
 test = false
 doc = false

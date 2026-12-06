@@ -122,6 +122,7 @@ impl Seeds {
         let head = &bytes[..bytes.len().min(READER_SEED_MAX)];
         self.add_font(bytes);
         self.add_image(bytes);
+        self.add_pdf(bytes);
         let ext_byte = ELEMENTARY_EXTS.iter().position(|e| *e == ext).unwrap_or(0) as u8;
         let mut decoded = false;
         for &target in READER_TARGETS {
@@ -171,6 +172,46 @@ impl Seeds {
     /// A still picture (the head of a large one) to its format's target, and its metadata blocks
     /// to `image_metadata`; the head of any file to the deflate targets, compressed at a level its
     /// hash picks for `compress_inflate`.
+    /// A small PDF to the PDF targets, and its first streams (with their filter picked) to
+    /// `pdf_filters`.
+    fn add_pdf(&mut self, bytes: &[u8]) {
+        if bytes.len() > READER_SEED_MAX || dovo_pdf::xref::header_offset(&bytes[..bytes.len().min(1024)]).is_none() {
+            return;
+        }
+        let Ok(doc) = dovo_pdf::Document::open(bytes.to_vec(), "") else {
+            // Encrypted with a password we don't know, or past repair: still a reader seed.
+            self.write("pdf_xref", bytes);
+            self.write("pdf_crypt", &[&[0u8][..], bytes].concat());
+            return;
+        };
+        self.write("pdf_xref", bytes);
+        self.write("pdf_parser", bytes);
+        self.write("pdf_write", &[bytes, &[(fnv(bytes) & 0xFF) as u8]].concat());
+        if doc.security().is_some() {
+            self.write("pdf_crypt", &[&[0u8][..], bytes].concat());
+        }
+        let names: [&[u8]; 5] = [b"FlateDecode", b"LZWDecode", b"ASCIIHexDecode", b"ASCII85Decode", b"RunLengthDecode"];
+        for n in doc.object_numbers().into_iter().take(200) {
+            let Ok(o) = doc.get(dovo_pdf::Ref::new(n, 0)) else { continue };
+            let dovo_pdf::Object::Stream(st) = &*o else { continue };
+            let Some(f) = st.dict.get_name(b"Filter") else { continue };
+            let Some(pick) = names.iter().position(|x| *x == dovo_pdf::filter::full_name(f)) else { continue };
+            let parms = st.dict.get_dict(b"DecodeParms");
+            let int = |k: &[u8]| parms.and_then(|d| d.get_int(k));
+            // The target's predictor list is [2, 10, 11, 12, 13, 14, 15].
+            let colors = ((int(b"Colors").unwrap_or(1) - 1).clamp(0, 3) as u8) << 3;
+            let a = match int(b"Predictor") {
+                Some(p @ 10..=15) => 0x80 | (p - 9) as u8 | colors,
+                Some(2) => 0x80 | colors,
+                _ => 0,
+            };
+            let b = [1, 2, 4, 8, 16].iter().position(|&x| Some(x) == int(b"BitsPerComponent")).unwrap_or(3) as u8;
+            let c = (int(b"Columns").unwrap_or(1) - 1).clamp(0, 255) as u8;
+            let raw: &[u8] = &st.data;
+            self.write("pdf_filters", &[&[pick as u8, a, b, c][..], &raw[..raw.len().min(READER_SEED_MAX)]].concat());
+        }
+    }
+
     fn add_image(&mut self, bytes: &[u8]) {
         let head = &bytes[..bytes.len().min(READER_SEED_MAX)];
         let metadata = match detect::detect(&bytes[..bytes.len().min(detect::SNIFF_BYTES)]) {
@@ -293,6 +334,13 @@ fn synth(out: &mut Seeds) {
     synth_images(out);
     for (target, input) in dovo_core_fuzz::font::synth_seeds() {
         out.write(target, &input);
+    }
+    let (inputs, files) = dovo_core_fuzz::pdf::synth_seeds();
+    for (target, input) in inputs {
+        out.write(target, &input);
+    }
+    for file in files {
+        out.add_pdf(&file);
     }
 
     // Decoders whose configuration lives only in the track: RealAudio headers and DTS-UHD.

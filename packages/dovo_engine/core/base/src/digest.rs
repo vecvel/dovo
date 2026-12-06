@@ -1,4 +1,10 @@
-//! Message digests: SHA-256 (FIPS 180-4).
+//! Message digests: SHA-256, SHA-384 and SHA-512 (FIPS 180-4) and MD5 (RFC 1321).
+
+mod md5;
+mod sha512;
+
+pub use md5::{Md5, md5};
+pub use sha512::{Sha384, Sha512, sha384, sha512};
 
 /// The first 32 bits of the fractional parts of the cube roots of the first 64 primes.
 #[rustfmt::skip]
@@ -20,9 +26,7 @@ const H0: [u32; 8] = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f
 #[derive(Clone)]
 pub struct Sha256 {
     state: [u32; 8],
-    /// A block not yet full.
-    block: [u8; 64],
-    filled: usize,
+    blocks: Blocks<64>,
     /// Message bytes so far.
     length: u64,
 }
@@ -35,43 +39,19 @@ impl Default for Sha256 {
 
 impl Sha256 {
     pub fn new() -> Self {
-        Self { state: H0, block: [0; 64], filled: 0, length: 0 }
+        Self { state: H0, blocks: Blocks::new(), length: 0 }
     }
 
     /// Adds `data` to the message.
-    pub fn update(&mut self, mut data: &[u8]) {
-        self.length += data.len() as u64;
-        if self.filled > 0 {
-            let n = data.len().min(64 - self.filled);
-            self.block[self.filled..self.filled + n].copy_from_slice(&data[..n]);
-            self.filled += n;
-            data = &data[n..];
-            if self.filled < 64 {
-                return;
-            }
-            compress(&mut self.state, &self.block);
-            self.filled = 0;
-        }
-        let (blocks, rest) = data.as_chunks::<64>();
-        for block in blocks {
-            compress(&mut self.state, block);
-        }
-        self.block[..rest.len()].copy_from_slice(rest);
-        self.filled = rest.len();
+    pub fn update(&mut self, data: &[u8]) {
+        self.length = self.length.wrapping_add(data.len() as u64);
+        self.blocks.update(data, |block| compress(&mut self.state, block));
     }
 
     /// The digest of the whole message.
     pub fn finish(mut self) -> [u8; 32] {
-        // A 1 bit, zeros up to 8 bytes short of a block's end, and the length in bits.
-        let bits = self.length.wrapping_mul(8);
-        self.block[self.filled] = 0x80;
-        self.block[self.filled + 1..].fill(0);
-        if self.filled >= 56 {
-            compress(&mut self.state, &self.block);
-            self.block.fill(0);
-        }
-        self.block[56..].copy_from_slice(&bits.to_be_bytes());
-        compress(&mut self.state, &self.block);
+        let bits = self.length.wrapping_mul(8).to_be_bytes();
+        self.blocks.finish(&bits, |block| compress(&mut self.state, block));
         let mut out = [0u8; 32];
         for (o, s) in out.as_chunks_mut::<4>().0.iter_mut().zip(self.state) {
             o.copy_from_slice(&s.to_be_bytes());
@@ -96,6 +76,54 @@ pub fn hex(digest: &[u8]) -> String {
         s.push(DIGITS[(b & 15) as usize] as char);
     }
     s
+}
+
+/// The block not yet full of a digest that works on blocks of `N` bytes.
+#[derive(Clone)]
+struct Blocks<const N: usize> {
+    block: [u8; N],
+    filled: usize,
+}
+
+impl<const N: usize> Blocks<N> {
+    const fn new() -> Self {
+        Self { block: [0; N], filled: 0 }
+    }
+
+    /// Passes every block completed by `data` to `compress` and keeps the rest.
+    fn update(&mut self, mut data: &[u8], mut compress: impl FnMut(&[u8; N])) {
+        if self.filled > 0 {
+            let n = data.len().min(N - self.filled);
+            self.block[self.filled..self.filled + n].copy_from_slice(&data[..n]);
+            self.filled += n;
+            data = &data[n..];
+            if self.filled < N {
+                return;
+            }
+            compress(&self.block);
+            self.filled = 0;
+        }
+        let (blocks, rest) = data.as_chunks::<N>();
+        for block in blocks {
+            compress(block);
+        }
+        self.block[..rest.len()].copy_from_slice(rest);
+        self.filled = rest.len();
+    }
+
+    /// Pads the message: a 1 bit, zeros up to `length` bytes short of a block's end, and `length`
+    /// (the message length in bits, as the digest encodes it).
+    fn finish(mut self, length: &[u8], mut compress: impl FnMut(&[u8; N])) {
+        let end = N - length.len();
+        self.block[self.filled] = 0x80;
+        self.block[self.filled + 1..].fill(0);
+        if self.filled >= end {
+            compress(&self.block);
+            self.block.fill(0);
+        }
+        self.block[end..].copy_from_slice(length);
+        compress(&self.block);
+    }
 }
 
 /// One block into the state (FIPS 180-4 section 6.2.2).
