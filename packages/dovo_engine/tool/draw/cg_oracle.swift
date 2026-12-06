@@ -4,6 +4,7 @@
 //
 //     swiftc -O cg_oracle.swift -o cg_oracle
 //     cg_oracle render <scene.txt> <out.pam>
+//     cg_oracle time <scene.txt>     microseconds the scene takes (into 8-bit RGBA)
 //     cg_oracle bench
 //
 // Only ever run beside the engine (tool/draw/oracle.py); never part of the app.
@@ -177,9 +178,90 @@ func bench() {
     print(String(format: "CoreGraphics, whole page: best of 5 %.1f ms", best * 1e3))
 }
 
+// A scene parsed once into steps, for timing: the page size and what each step draws.
+func steps(_ scenePath: String) -> (Int, Int, [(CGContext) -> Void]) {
+    guard let text = try? String(contentsOfFile: scenePath, encoding: .utf8) else { fail("scene") }
+    var size: (Int, Int)?
+    var ctm = CGAffineTransform.identity
+    var path = CGMutablePath()
+    var out: [(CGContext) -> Void] = []
+    for raw in text.split(separator: "\n") {
+        let line = raw.split(separator: "#", maxSplits: 1, omittingEmptySubsequences: false).first ?? ""
+        let words = line.split(separator: " ").map(String.init).filter { !$0.isEmpty }
+        guard let op = words.first else { continue }
+        let n = words.dropFirst().compactMap { Double($0) }
+        func p(_ i: Int) -> CGPoint { CGPoint(x: n[i], y: n[i + 1]) }
+        switch op {
+        case "size": size = (Int(n[0]), Int(n[1]))
+        case "ctm": ctm = CGAffineTransform(a: n[0], b: n[1], c: n[2], d: n[3], tx: n[4], ty: n[5])
+        case "m": path.move(to: p(0), transform: ctm)
+        case "l": path.addLine(to: p(0), transform: ctm)
+        case "q": path.addQuadCurve(to: p(2), control: p(0), transform: ctm)
+        case "c": path.addCurve(to: p(4), control1: p(0), control2: p(2), transform: ctm)
+        case "z": path.closeSubpath()
+        case "fill":
+            let (shape, rule) = (path.copy()!, words[1] == "evenodd" ? CGPathFillRule.evenOdd : .winding)
+            out.append { c in c.addPath(shape); c.fillPath(using: rule) }
+            path = CGMutablePath()
+        case "stroke":
+            let hairline = n[0] == 0
+            let user = CGMutablePath()
+            user.addPath(path, transform: hairline ? .identity : ctm.inverted())
+            let (t, width, miter) = (ctm, hairline ? 1 : n[0], n[1])
+            let cap: CGLineCap = words[2] == "round" ? .round : words[2] == "square" ? .square : .butt
+            let join: CGLineJoin = words[3] == "round" ? .round : words[3] == "bevel" ? .bevel : .miter
+            let dash = n.count > 3 ? (n[2], n[3...].map { CGFloat($0) }) : nil
+            out.append { c in
+                c.saveGState()
+                if !hairline { c.concatenate(t) }
+                c.setLineWidth(width); c.setLineCap(cap); c.setLineJoin(join); c.setMiterLimit(miter)
+                if let d = dash { c.setLineDash(phase: d.0, lengths: d.1) }
+                c.addPath(user); c.strokePath()
+                c.restoreGState()
+            }
+            path = CGMutablePath()
+        case "clip":
+            let (shape, rule) = (path.copy()!, words[1] == "evenodd" ? CGPathFillRule.evenOdd : .winding)
+            out.append { c in c.saveGState(); c.addPath(shape); c.clip(using: rule) }
+            path = CGMutablePath()
+        case "unclip": out.append { c in c.restoreGState() }
+        default: fail("unknown command \(op)")
+        }
+    }
+    guard let (w, h) = size else { fail("size first") }
+    return (w, h, out)
+}
+
+// Microseconds a scene takes drawn in black into a cleared 8-bit premultiplied RGBA context, the
+// best of 5 rounds.
+func time(_ scenePath: String) {
+    let (w, h, draw) = steps(scenePath)
+    guard let c = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: CGColorSpaceCreateDeviceRGB(),
+                            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { fail("context") }
+    c.translateBy(x: 0, y: CGFloat(h))
+    c.scaleBy(x: 1, y: -1)
+    c.setFillColor(red: 0, green: 0, blue: 0, alpha: 1)
+    c.setStrokeColor(red: 0, green: 0, blue: 0, alpha: 1)
+    let rounds = 2000
+    var best = Double.infinity
+    for _ in 0..<5 {
+        let start = Date()
+        for _ in 0..<rounds {
+            c.clear(CGRect(x: 0, y: 0, width: w, height: h))
+            c.saveGState()
+            for step in draw { step(c) }
+            c.restoreGState()
+            c.flush()
+        }
+        best = min(best, Date().timeIntervalSince(start) / Double(rounds))
+    }
+    print(String(format: "%.2f", best * 1e6))
+}
+
 let args = CommandLine.arguments
 switch (args.count, args.count > 1 ? args[1] : "") {
 case (4, "render"): render(args[2], args[3])
 case (2, "bench"): bench()
-default: fail("usage: cg_oracle render <scene.txt> <out.pam> | cg_oracle bench")
+case (3, "time"): time(args[2])
+default: fail("usage: cg_oracle render <scene.txt> <out.pam> | cg_oracle time <scene.txt> | cg_oracle bench")
 }

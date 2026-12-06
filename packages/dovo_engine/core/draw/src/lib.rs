@@ -9,7 +9,7 @@
 //! - [`paint`]: what colour each pixel gets: solid, gradients, pictures, and any other [`Shader`];
 //! - [`blend`]: the 16 blend modes and the Porter-Duff operators;
 //! - [`canvas`]: one band of a page in premultiplied RGBA f32, with clips, groups (isolated and
-//!   knockout) and soft masks;
+//!   knockout) and soft masks; whole pages drawn in bands on all cores ([`render_rgba8`]);
 //! - [`picture`]: drawing onto the shared picture type (the photo tools' compositing).
 //!
 //! Glyph outlines arrive through [`dovo_base::outline::OutlineSink`], which [`Path`] implements.
@@ -26,7 +26,7 @@ pub mod raster;
 pub mod stroke;
 
 pub use blend::{Blend, Operator};
-pub use canvas::{Canvas, Group, MaskKind, SoftMask, Style};
+pub use canvas::{Canvas, Group, MaskKind, SoftMask, Style, render_rgba8};
 pub use geom::{Point, Transform};
 pub use paint::{ColorRamp, ImageShader, LinearGradient, RadialGradient, Sampler, Shader, Solid};
 pub use path::Path;
