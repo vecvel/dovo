@@ -34,6 +34,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../../library_test_utils.dart';
 import '../filters/filters_support.dart';
+import '../../../packages/dovo_documents/test/viewers/pdf/viewer/pdf_tools_sheet.dart';
 
 final class _Docs implements PdfDocuments {
   _Docs(this.tools);
@@ -271,7 +272,7 @@ void main() {
       for (final (tools, shown) in [(sign, true), (const {PdfTool.annotate}, false)]) {
         await tester.pumpWidget(const SizedBox());
         await pumpViewer(tester, tools: tools, engine: _Engine(), store: _Store(), file: file);
-        expect(find.byKey(const ValueKey('pdf-viewer-sign')), shown ? findsOneWidget : findsNothing, reason: '$tools');
+        expect((await pdfToolsOffered(tester, settle: pumpFrames)).contains('sign'), shown, reason: '$tools');
 
         final settings = appSettingsSectionsFor(const SettingsSections());
         SignPdfHandler? handler;
@@ -299,8 +300,7 @@ void main() {
       final engine = _Engine();
       final store = _Store();
       await pumpViewer(tester, tools: const {PdfTool.annotate, PdfTool.sign}, engine: engine, store: store, file: viewerFileOfEntry(entry, path));
-      await tester.tap(find.byKey(const ValueKey('pdf-viewer-sign')));
-      await pumpFrames(tester);
+      await tapPdfTool(tester, 'sign', settle: pumpFrames);
       expect(find.byKey(const ValueKey('pdf-sign-toolbar')), findsOneWidget);
       expect(engine.mode?.input, PdfAnnotateInput.place);
       engine.events_.add(const PdfAnnotateTapEvent(4, 0, Offset(300, 200), null));

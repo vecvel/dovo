@@ -364,6 +364,19 @@ final class _App {
 
   Future<void> tapText(String text) => tapFinder(find.text(text).hitTestable().last);
 
+  /// Opens the PDF viewer's tools sheet: View options › PDF tools.
+  Future<void> openPdfTools() async {
+    await tapBar(tooltip: 'View options');
+    await tapMenu('PDF tools');
+    await settle();
+  }
+
+  /// Runs the tool [id] of the PDF tools sheet.
+  Future<void> tapPdfTool(String id) async {
+    await openPdfTools();
+    await tapKey('pdf-viewer-$id');
+  }
+
   /// Taps the open menu's item [label], scrolling a long menu to it first (a short screen with the
   /// top bar's actions moved into View options, FIX-S4Q-1).
   Future<void> tapMenu(String label) => tapFinder(find.text(label).last);
@@ -501,11 +514,14 @@ Future<void> _visit(_App app, Future<void> Function(String where) check) async {
   await openViewer();
   await check(_topBarSurface);
   await app.tapBar(tooltip: 'View options');
-  await check('PDF viewer menu (Merge with…, Compress…, the actions the bar has no room for)');
+  await check('PDF viewer menu (PDF tools, the actions the bar has no room for)');
   await app.closeMenu();
+  await app.openPdfTools();
+  await check('PDF tools sheet (Organise pages, Annotate, Sign, Merge, Compress)');
+  await app.popTop();
 
   // Organise pages.
-  await app.tapBar(key: 'pdf-viewer-organise', menu: 'Organise pages');
+  await app.tapPdfTool('organise');
   await app.settle(frames: 12);
   await check('organiser');
   await app.tapKey('pdf-organiser-page-1');
@@ -543,9 +559,8 @@ Future<void> _visit(_App app, Future<void> Function(String where) check) async {
   await app.tapText('Discard');
   await app.settle();
 
-  // Merge with….
-  await app.tapBar(tooltip: 'View options');
-  await app.tapMenu('Merge with…');
+  // Merge.
+  await app.tapPdfTool('merge');
   await app.settle(frames: 12);
   expect(find.byKey(const ValueKey('pdf-merge-picker-list')), findsOneWidget);
   await check('merge picker');
@@ -558,10 +573,9 @@ Future<void> _visit(_App app, Future<void> Function(String where) check) async {
   await app.tapTooltip('Back');
   await app.settle();
 
-  // Compress….
+  // Compress.
   Future<void> openCompress() async {
-    await app.tapBar(tooltip: 'View options');
-    await app.tapMenu('Compress…');
+    await app.tapPdfTool('compress');
     await app.settle(frames: 12);
   }
 
@@ -593,7 +607,7 @@ Future<void> _visit(_App app, Future<void> Function(String where) check) async {
   await app.popTop();
 
   // Annotate.
-  await app.tapBar(key: 'pdf-viewer-annotate', menu: 'Annotate');
+  await app.tapPdfTool('annotate');
   await app.settle(frames: 12);
   expect(find.byKey(const ValueKey('pdf-annotate-toolbar')), findsOneWidget);
   await check('annotate: select tool with a text selection');
@@ -614,12 +628,12 @@ Future<void> _visit(_App app, Future<void> Function(String where) check) async {
   await check('annotate discard prompt');
   await app.tapText('Discard');
   await app.settle();
-  // Back in annotate mode discards and closes the viewer, like the viewer's own back.
-  expect(find.byType(PdfViewer), findsNothing, reason: 'Discard closes the viewer');
-  await openViewer();
+  // Back in annotate mode discards the marks and returns to the pages.
+  expect(find.byKey(const ValueKey('pdf-annotate-toolbar')), findsNothing);
+  expect(find.byType(PdfViewer), findsOneWidget, reason: 'Discard returns to the viewer');
 
-  // Sign (in View options when the bar has no room for it).
-  await app.tapBar(key: 'pdf-viewer-sign', menu: 'Sign…');
+  // Sign.
+  await app.tapPdfTool('sign');
   await app.settle(frames: 12);
   expect(find.byKey(const ValueKey('signature-pad')), findsOneWidget, reason: 'New signature opens with none saved');
   await check('New signature: Draw');
@@ -656,7 +670,12 @@ Future<void> _visit(_App app, Future<void> Function(String where) check) async {
   await check('sign discard prompt');
   await app.tapText('Discard');
   await app.settle();
-  expect(find.byType(PdfViewer), findsNothing, reason: 'Discard closes the viewer');
+  // Back in sign mode discards the signatures and returns to the pages; the next Back closes them.
+  expect(find.byKey(const ValueKey('pdf-sign-toolbar')), findsNothing);
+  expect(find.byType(PdfViewer), findsOneWidget, reason: 'Discard returns to the viewer');
+  await app.tapTooltip('Back');
+  await app.settle();
+  expect(find.byType(PdfViewer), findsNothing, reason: 'Back closes the viewer');
 
   // Edit › Document › Saved signatures (moved out of Settings › Privacy, owner 2026-11-25).
   unawaited(openEditHubSavedSignatures(appNavigatorKey.currentContext!, store));

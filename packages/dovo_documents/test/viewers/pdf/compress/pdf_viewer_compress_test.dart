@@ -10,6 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../../card/doc_harness.dart';
 import '../viewer/pdf_fakes.dart';
+import '../viewer/pdf_tools_sheet.dart';
 
 const _file = ViewerFile(path: '/tmp/doc.pdf', displayName: 'Quarterly report.pdf', kind: FileKind.document, docKind: DocumentKind.pdf);
 
@@ -25,7 +26,7 @@ void main() {
         viewBuilder: (context, d, onCreated) => FakeNativeView(controller: FakePdfViewController(d.pageCount), onCreated: onCreated),
       );
 
-  testWidgets('"Compress…" opens the launcher with the file and the unlock password', (tester) async {
+  testWidgets('Compress in the PDF tools opens the launcher with the file and the unlock password', (tester) async {
     final calls = <(String, String?)>[];
     await tester.pumpWidget(docApp(viewer(
       FakePdfDocuments(caps: _caps, password: 'secret'),
@@ -33,27 +34,20 @@ void main() {
       onCompress: (context, file, {password}) async => calls.add((file.path, password)),
     )));
     await tester.pumpAndSettle();
-    await tester.tap(find.bySemanticsLabel('View options'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Compress…'));
-    await tester.pumpAndSettle();
+    await tapPdfTool(tester, 'compress');
     expect(calls, [('/tmp/doc.pdf', 'secret')]);
   });
 
   testWidgets('hidden without a launcher or without the compress tool', (tester) async {
     await tester.pumpWidget(docApp(viewer(FakePdfDocuments(caps: _caps))));
     await tester.pumpAndSettle();
-    await tester.tap(find.bySemanticsLabel('View options'));
-    await tester.pumpAndSettle();
-    expect(find.text('Compress…'), findsNothing);
+    expect(await pdfToolsOffered(tester), isNot(contains('compress')));
 
     await tester.pumpWidget(docApp(KeyedSubtree(
       key: UniqueKey(),
       child: viewer(FakePdfDocuments(caps: appleCaps), onCompress: (context, file, {password}) async {}),
     )));
     await tester.pumpAndSettle();
-    await tester.tap(find.bySemanticsLabel('View options'));
-    await tester.pumpAndSettle();
-    expect(find.text('Compress…'), findsNothing);
+    expect(await pdfToolsOffered(tester), isNot(contains('compress')));
   });
 }

@@ -4,8 +4,7 @@
 // tool, and absent without the app root's overrides. Only the platform leaves are fakes
 // (the PDF plugin engines, the saved-signature store, the PDF view); the rest is the app's.
 //
-// Surfaces: the PDF viewer's Organise pages, Annotate, Sign (top bar) and Merge with…, Compress…
-// (menu); a PDF's file menu Organise pages, Merge with…, Compress…, Sign…; the multi-select bar's
+// Surfaces: the PDF viewer's PDF tools sheet (Organise pages, Annotate, Sign, Merge, Compress); a PDF's file menu Organise pages, Merge with…, Compress…, Sign…; the multi-select bar's
 // Merge into PDF; Edit › Document › Saved signatures (never Settings › Privacy).
 //
 // Capability sets: iOS and macOS (PDFKit: every tool); Android as merged today (HOM-28A page tools
@@ -30,7 +29,6 @@ import 'package:dovo_features/src/library/selection/selection_bar.dart' show med
 import 'package:dovo_features/src/library/selection/selection_model.dart' show HomeSelection;
 import 'package:dovo_library/core.dart';
 import 'package:dovo_documents/pdf.dart';
-import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart';
@@ -38,6 +36,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../../library_test_utils.dart';
 import '../filters/filters_support.dart';
+import '../../../packages/dovo_documents/test/viewers/pdf/viewer/pdf_tools_sheet.dart';
 
 // ---------------------------------------------------------------------------------------------
 // Capability sets.
@@ -188,11 +187,6 @@ List<Override> _fakeLeaves(_Case c, {required bool engine, required bool compres
   ];
 }
 
-List<String> _menuLabels(WidgetTester tester) => [
-      for (final e in tester.widget<ViewerOptionsButton>(find.byType(ViewerOptionsButton)).entries)
-        if (e is DovoMenuItem) e.label,
-    ];
-
 void main() {
   group('without the app root', () {
     test('every S4 entry point is absent (package defaults)', () {
@@ -309,12 +303,12 @@ void main() {
         expect(find.byType(PdfViewer), native ? findsOneWidget : findsNothing, reason: 'no PDF viewer on Windows and Linux');
         expect(find.byType(PdfToolsScope), native ? findsOneWidget : findsNothing, reason: 'the tools scope wraps the viewer where the tools run');
         if (native) {
-          expect(find.byKey(const ValueKey('pdf-viewer-organise')), c.organise ? findsOneWidget : findsNothing, reason: 'viewer Organise pages');
-          expect(find.byKey(const ValueKey('pdf-viewer-annotate')), c.annotate ? findsOneWidget : findsNothing, reason: 'viewer Annotate');
-          expect(find.byKey(const ValueKey('pdf-viewer-sign')), c.sign ? findsOneWidget : findsNothing, reason: 'viewer Sign');
-          final menu = _menuLabels(tester);
-          expect(menu.contains('Merge with…'), c.merge, reason: 'viewer menu');
-          expect(menu.contains('Compress…'), c.compress, reason: 'viewer menu');
+          final offered = await pdfToolsOffered(tester, settle: pumpFrames);
+          expect(offered.contains('organise'), c.organise, reason: 'viewer Organise pages');
+          expect(offered.contains('annotate'), c.annotate, reason: 'viewer Annotate');
+          expect(offered.contains('sign'), c.sign, reason: 'viewer Sign');
+          expect(offered.contains('merge'), c.merge, reason: 'viewer Merge');
+          expect(offered.contains('compress'), c.compress, reason: 'viewer Compress');
         } else {
           expect(find.byType(FileCard), findsOneWidget, reason: 'a PDF gets the file card');
         }

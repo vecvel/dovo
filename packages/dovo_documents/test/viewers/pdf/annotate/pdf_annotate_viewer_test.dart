@@ -21,7 +21,7 @@ import '../../card/doc_harness.dart';
 import '../organiser/organiser_fakes.dart';
 import '../viewer/pdf_fakes.dart';
 import 'annotate_fakes.dart';
-import '../../tooltip_finder.dart';
+import '../viewer/pdf_tools_sheet.dart';
 
 const _linked = ViewerFile(path: '/docs/Report.pdf', displayName: 'Report.pdf', kind: FileKind.document, docKind: DocumentKind.pdf);
 final _entry = ViewerFile(
@@ -95,17 +95,8 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  /// "Annotate" in the top bar, or in View options when the bar is too narrow (FIX-S4Q-1).
-  Future<void> enter(WidgetTester tester) async {
-    if (_key('pdf-viewer-annotate').evaluate().isNotEmpty) {
-      await tester.tap(_key('pdf-viewer-annotate'));
-    } else {
-      await tester.tap(find.tooltip('View options'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Annotate'));
-    }
-    await tester.pumpAndSettle();
-  }
+  /// Annotate in the PDF tools sheet.
+  Future<void> enter(WidgetTester tester) => tapPdfTool(tester, 'annotate');
 
   Future<void> tap(WidgetTester tester, String key) async {
     await tester.tap(_key(key));
@@ -129,16 +120,16 @@ void main() {
 
   const stroke = PdfInkStrokeEvent(1, 0, [Offset(10, 10), Offset(40, 60)]);
 
-  testWidgets('"Annotate" shows only with an engine and the reported tool', (tester) async {
+  testWidgets('Annotate is offered only with an engine and the reported tool', (tester) async {
     await open(tester, viewer(_linked, annotate: engine));
-    expect(_key('pdf-viewer-annotate'), findsOneWidget);
+    expect(await pdfToolsOffered(tester), contains('annotate'));
 
     await open(tester, KeyedSubtree(key: UniqueKey(), child: viewer(_linked)));
-    expect(_key('pdf-viewer-annotate'), findsNothing, reason: 'no engine');
+    expect(await pdfToolsOffered(tester), isNot(contains('annotate')), reason: 'no engine');
 
     docs = FakePdfDocuments(pages: 4, caps: appleCaps);
     await open(tester, KeyedSubtree(key: UniqueKey(), child: viewer(_linked, annotate: engine)));
-    expect(_key('pdf-viewer-annotate'), findsNothing, reason: 'the platform does not report annotate (Android before HOM-29A)');
+    expect(await pdfToolsOffered(tester), isNot(contains('annotate')), reason: 'the platform does not report annotate (Android before HOM-29A)');
   });
 
   testWidgets('the mode swaps the bar, keeps the native view and maps tools to viewer modes', (tester) async {
@@ -170,7 +161,7 @@ void main() {
     expect(find.text('Discard annotations?'), findsNothing);
     expect(engine.mode, isNull);
     expect(_key('pdf-annotate-toolbar'), findsNothing);
-    expect(_key('pdf-viewer-annotate'), findsOneWidget);
+    expect(find.byType(ViewerOptionsButton), findsOneWidget, reason: 'back on the pages');
     expect(closed, 0);
     await tester.tap(find.bySemanticsLabel('Back'));
     await tester.pumpAndSettle();
@@ -509,6 +500,7 @@ void main() {
   testWidgets('a viewer that refuses annotate mode leaves it with a calm message', (tester) async {
     engine.failMode = const PdfException(PdfErrorCode.notSupportedOnDevice, 'x');
     await open(tester, viewer(_linked, annotate: engine));
+    expect(await openPdfTools(tester), isTrue);
     await tapForToast(tester, 'pdf-viewer-annotate');
     expect(find.text('Annotate isn’t available for this PDF.'), findsOneWidget);
     await toastGone(tester);
