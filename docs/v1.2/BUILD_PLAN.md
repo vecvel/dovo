@@ -688,6 +688,12 @@ The 54 AIS tickets keep the specs of AIS plan §5.5 and §7.9. Their milestones 
 
 ### 4.3 Unified Photo & Video Editor (VED)
 
+**Pixel operations live in the Rust image core (owner 2026-12-06).** For the Still Photo Mode tickets
+(VED-03…VED-15 and their Android halves), every pixel operation is a recipe step in `core/image`
+(ENGINE_TODO §3D, "Rule for the photo editor"), and `dovo_photo` only builds chains and panels.
+Android halves (`…A`) then mean wiring and checks, not a second implementation. This replaces
+the Dart `.vlut` and per-platform passes in ARCH V2-11.
+
 #### VED-33A · Spike (Android half): face mesh, pose and segmentation runtime and models
 
 - **Milestone:** N0 · **Lane:** Android · **Area:** Beauty (native)
