@@ -14,6 +14,7 @@
 //!
 //! Glyphs `morx` deletes leave the run before positioning when GPOS positions it, otherwise after.
 
+mod compiled;
 mod kern;
 mod lookup;
 mod morx;
@@ -70,8 +71,9 @@ impl<'a> Aat<'a> {
     /// The font's `morx` with the chain flags for `features`; `None` without (or with a damaged)
     /// `morx`, when GSUB shapes.
     pub fn substitution(font: &Font<'a>, features: &[Feature]) -> Option<Aat<'a>> {
-        let morx = Morx::parse(font.table(Tag(*b"morx"))?)?;
+        let mut morx = Morx::parse(font.table(Tag(*b"morx"))?)?;
         let map = morx.map(font.table(Tag(*b"feat")), features);
+        morx.compile(&map, font.num_glyphs());
         Some(Aat { morx: Some((morx, map)), ..Aat::default() })
     }
 
@@ -95,8 +97,14 @@ impl<'a> Aat<'a> {
         let kern = if needs_kerning && !apply_kerx && fallback { font.table(Tag(*b"kern")).and_then(Kerning::kern) } else { None };
         let zero_marks = (!apply_kerx || apply_gpos) && !kern.as_ref().is_some_and(|k| k.has_state_machine());
         let marks_free = !apply_gpos && !apply_kerx && !kern.as_ref().is_some_and(|k| k.has_cross_stream());
-        self.kerx = kerx.filter(|_| apply_kerx);
-        self.kern = kern;
+        self.kerx = kerx.filter(|_| apply_kerx).map(|mut k| {
+            k.compile(apply_gpos, font.num_glyphs());
+            k
+        });
+        self.kern = kern.map(|mut k| {
+            k.compile(false, font.num_glyphs());
+            k
+        });
         self.with_gpos = apply_gpos;
         self.track = match (point_size, font.table(Tag(*b"STAT")).is_some(), font.table(Tag(*b"trak")).and_then(Trak::parse)) {
             (Some(size), true, Some(t)) => t.tracking(size),

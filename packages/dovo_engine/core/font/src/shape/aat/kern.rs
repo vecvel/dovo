@@ -16,8 +16,9 @@
 use super::super::buffer::{Attach, Buffer, GlyphPos};
 use super::super::layout::{i16_, u16_, u32_};
 use super::super::buffer::flag;
+use super::compiled::{BUDGET, Collected, Entries, GlyphIndex, Values};
 use super::lookup::Lookup;
-use super::state::{Entry, Machine, RangeFlags, Run, StateTable, drive};
+use super::state::{CompiledTable, Entry, Fast, Machine, RangeFlags, Run, StateTable, drive};
 use crate::font::Font;
 
 const MAX_SUBTABLES: usize = 1024;
@@ -48,7 +49,66 @@ enum Format<'a> {
     Other,
 }
 
-#[derive(Clone, Copy, Debug)]
+/// A subtable's compiled lookups.
+#[derive(Clone, Debug)]
+enum Compiled {
+    /// A state machine.
+    Machine(CompiledTable),
+    /// A pair list.
+    Pairs(PairList),
+    /// Format 2: the left and right classes (row and column offsets).
+    Offsets(Values<u16>, Values<u16>),
+    /// Format 6: the row and column indices.
+    Indices(Values<u32>, Values<u32>),
+}
+
+/// A sorted pair list by left glyph number: the right glyphs and values of each left glyph's
+/// pairs.
+#[derive(Clone, Debug)]
+struct PairList {
+    /// Where each number's pairs start (and the last one's end).
+    starts: Box<[u32]>,
+    rights: Box<[u16]>,
+    values: Box<[i16]>,
+}
+
+impl PairList {
+    /// The pairs over `index`; `None` unless they are sorted without repeats (when the font's
+    /// own search finds every pair).
+    fn new(pairs: &[u8], index: &GlyphIndex) -> Option<PairList> {
+        let records = pairs.as_chunks::<6>().0;
+        let key = |p: &[u8; 6]| u32::from_be_bytes([p[0], p[1], p[2], p[3]]);
+        if records.windows(2).any(|w| key(&w[0]) >= key(&w[1])) {
+            return None;
+        }
+        let mut starts = vec![0u32; index.len() + 1].into_boxed_slice();
+        let numbered = |p: &[u8; 6]| index.get(u16::from_be_bytes([p[0], p[1]]));
+        records.iter().filter_map(numbered).for_each(|k| starts[k + 1] += 1);
+        for k in 1..starts.len() {
+            starts[k] += starts[k - 1];
+        }
+        let rights = records.iter().filter(|p| numbered(p).is_some()).map(|p| u16::from_be_bytes([p[2], p[3]])).collect();
+        let values = records.iter().filter(|p| numbered(p).is_some()).map(|p| i16::from_be_bytes([p[4], p[5]])).collect();
+        Some(PairList { starts, rights, values })
+    }
+
+    fn cost(pairs: usize, numbers: usize) -> usize {
+        pairs * 4 + (numbers + 1) * 4
+    }
+
+    fn range(&self, k: usize) -> std::ops::Range<usize> {
+        self.starts[k] as usize..self.starts[k + 1] as usize
+    }
+
+    /// The value of the pair of left glyph number `k` and `right`.
+    fn get(&self, k: usize, right: u16) -> Option<i16> {
+        let range = self.range(k);
+        let at = self.rights[range.clone()].binary_search(&right).ok()?;
+        Some(self.values[range.start + at])
+    }
+}
+
+#[derive(Clone, Debug)]
 struct Subtable<'a> {
     /// The subtable from its start (to the table's end for the last one).
     data: &'a [u8],
@@ -59,6 +119,7 @@ struct Subtable<'a> {
     variation: bool,
     tuples: u32,
     format: Format<'a>,
+    compiled: Option<Compiled>,
 }
 
 impl Subtable<'_> {
@@ -74,6 +135,8 @@ pub(in crate::shape) struct Kerning<'a> {
     extended: bool,
     subtables: Vec<Subtable<'a>>,
     ankr: Option<&'a [u8]>,
+    /// The glyphs the compiled lookups list.
+    index: GlyphIndex,
 }
 
 /// Which `kern` header a subtable has.
@@ -103,7 +166,7 @@ impl<'a> Kerning<'a> {
                 }
             }
         }
-        Some(Kerning { extended: true, subtables, ankr: ankr.filter(|a| u16_(a, 0) == Some(0)) })
+        Some(Kerning { extended: true, subtables, ankr: ankr.filter(|a| u16_(a, 0) == Some(0)), index: GlyphIndex::default() })
     }
 
     /// `kern` in either header, `None` when it is damaged or has no subtables.
@@ -116,7 +179,7 @@ impl<'a> Kerning<'a> {
         if subtables.is_empty() {
             return None;
         }
-        Some(Kerning { extended: false, subtables, ankr: None })
+        Some(Kerning { extended: false, subtables, ankr: None, index: GlyphIndex::default() })
     }
 
     fn subtables(data: &'a [u8], mut at: usize, n: usize, header: Header) -> Option<Vec<Subtable<'a>>> {
@@ -145,7 +208,7 @@ impl<'a> Kerning<'a> {
                 Header::Apple => (coverage & 0x80 == 0, coverage & 0x40 != 0, false, coverage & 0x20 != 0),
             };
             let format = Self::format(sub, head, format, header)?;
-            out.push(Subtable { data: sub, horizontal, cross, backwards, variation, tuples, format });
+            out.push(Subtable { data: sub, horizontal, cross, backwards, variation, tuples, format, compiled: None });
             at = end;
         }
         Some(out)
@@ -204,6 +267,41 @@ impl<'a> Kerning<'a> {
         })
     }
 
+    /// Compiles the lookups of the subtables that apply (all but machines and cross-stream ones
+    /// `with_gpos`), within the budget.
+    pub fn compile(&mut self, with_gpos: bool, num_glyphs: u16) {
+        let mut entries = Vec::with_capacity(self.subtables.len() * 2);
+        for sub in &self.subtables {
+            let (a, b) = if sub.skipped(with_gpos) { (None, None) } else { sub.lookups(num_glyphs) };
+            entries.push(a);
+            entries.push(b);
+        }
+        let collected = Collected::new(entries, num_glyphs);
+        let index = &collected.index;
+        let mut budget = BUDGET.saturating_sub(index.bytes());
+        let n = index.len();
+        let extended = self.extended;
+        for (sub, pair) in self.subtables.iter_mut().zip(collected.entries.chunks(2)) {
+            let (Some(a), b) = (&pair[0], pair[1].as_deref()) else { continue };
+            let lookups = |e: &[(u16, u32)]| Values::new(index, e, 0u16, |v| (v as u16, true));
+            let indices = |e: &[(u16, u32)]| Values::new(index, e, 0u32, |v| (v, true));
+            sub.compiled = match (sub.format, b) {
+                (Format::Pairs(pairs), _) if Collected::afford(&mut budget, PairList::cost(pairs.len() / 6, n)) => PairList::new(pairs, index).map(Compiled::Pairs),
+                (Format::Classes { .. }, Some(b)) if Collected::afford(&mut budget, 2 * Values::<u16>::cost(n)) => {
+                    Some(Compiled::Offsets(lookups(a), lookups(b)))
+                }
+                (Format::Table { .. }, Some(b)) if Collected::afford(&mut budget, 2 * Values::<u32>::cost(n)) => {
+                    Some(Compiled::Indices(indices(a), indices(b)))
+                }
+                (format @ (Format::Contextual { st, .. } | Format::Anchors { st, .. }), _) => {
+                    st.compile(index, a, |e| acts(format, e, extended), |e| actionable(format, e, extended), &mut budget).map(Compiled::Machine)
+                }
+                _ => None,
+            };
+        }
+        self.index = collected.index;
+    }
+
     /// Whether a subtable kerns with a state machine (format 1).
     pub fn has_state_machine(&self) -> bool {
         self.subtables.iter().any(|s| matches!(s.format, Format::Contextual { .. }))
@@ -222,10 +320,10 @@ impl<'a> Kerning<'a> {
         let mut reversed = false;
         let mut chained = false;
         for sub in &self.subtables {
-            if (with_gpos && (sub.is_machine() || sub.cross)) || sub.variation || !sub.horizontal {
+            if sub.skipped(with_gpos) {
                 continue;
             }
-            if !sub.may_apply(buf, num_glyphs, self.extended) {
+            if !sub.may_apply(buf, &self.index, num_glyphs, self.extended) {
                 continue;
             }
             if sub.cross && !chained {
@@ -244,7 +342,7 @@ impl<'a> Kerning<'a> {
                 buf.pos.reverse();
                 reversed = reverse;
             }
-            let cx = Cx { font, coords, sub, kern_mask, reversed, ankr: self.ankr, num_glyphs };
+            let cx = Cx { font, coords, sub, kern_mask, reversed, ankr: self.ankr, num_glyphs, index: &self.index };
             match sub.format {
                 Format::Contextual { st, actions } => {
                     if kern_mask == 0 && !sub.cross {
@@ -252,12 +350,12 @@ impl<'a> Kerning<'a> {
                     }
                     let mut m = Contextual { cx: &cx, extended: self.extended, st, actions, stack: [0; 8], depth: 0, top: 0 };
                     let mut run = Run { buf: &mut *buf, idx: 0, ops: &mut ops, num_glyphs, seen: None };
-                    drive(&st, &mut run, &[EVERYWHERE], 1, &mut m);
+                    drive(&st, sub.fast(&self.index), &mut run, &[EVERYWHERE], 1, &mut m);
                 }
                 Format::Anchors { st, .. } => {
                     let mut m = Anchors { cx: &cx, mark: None };
                     let mut run = Run { buf: &mut *buf, idx: 0, ops: &mut ops, num_glyphs, seen: None };
-                    drive(&st, &mut run, &[EVERYWHERE], 1, &mut m);
+                    drive(&st, sub.fast(&self.index), &mut run, &[EVERYWHERE], 1, &mut m);
                 }
                 Format::Other => {}
                 _ => {
@@ -286,6 +384,16 @@ struct Cx<'c, 'a> {
     reversed: bool,
     ankr: Option<&'a [u8]>,
     num_glyphs: u16,
+    index: &'c GlyphIndex,
+}
+
+/// A compiled lookup's value for `glyph`, or the lookup's own when the glyph has no number.
+#[inline(always)]
+fn value<T: Copy + Into<u32>>(map: &Values<T>, index: &GlyphIndex, lookup: &Lookup, glyph: u16, num_glyphs: u16) -> Option<u32> {
+    match index.get(glyph) {
+        Some(k) => map.marked(k).then(|| map.value(k).into()),
+        None => lookup.get(glyph, num_glyphs),
+    }
 }
 
 impl Cx<'_, '_> {
@@ -314,6 +422,9 @@ impl Cx<'_, '_> {
         let ng = self.num_glyphs;
         match self.sub.format {
             Format::Pairs(pairs) => {
+                if let (Some(Compiled::Pairs(list)), Some(k)) = (&self.sub.compiled, self.index.get(left)) {
+                    return list.get(k, right).map_or(0, |v| self.tuple(v as i32, 0));
+                }
                 let key = (left as u32) << 16 | right as u32;
                 let (mut lo, mut hi) = (0usize, pairs.len() / 6);
                 while lo < hi {
@@ -328,7 +439,11 @@ impl Cx<'_, '_> {
                 0
             }
             Format::Classes { left: lc, right: rc, array } => {
-                let (Some(l), Some(r)) = (lc.get(left, ng), rc.get(right, ng)) else { return 0 };
+                let (l, r) = match &self.sub.compiled {
+                    Some(Compiled::Offsets(lm, rm)) => (value(lm, self.index, &lc, left, ng), value(rm, self.index, &rc, right, ng)),
+                    _ => (lc.get(left, ng), rc.get(right, ng)),
+                };
+                let (Some(l), Some(r)) = (l, r) else { return 0 };
                 let at = array + (l as usize + r as usize) / 2 * 2;
                 i16_(d, at).map_or(0, |v| self.tuple(v as i32, 0))
             }
@@ -357,7 +472,11 @@ impl Cx<'_, '_> {
                 i16_(d, values_at + k as usize * 2).map_or(0, |v| v as i32)
             }
             Format::Table { long, rows, columns, array, vector } => {
-                let (Some(l), Some(r)) = (rows.get(left, ng), columns.get(right, ng)) else { return 0 };
+                let (l, r) = match &self.sub.compiled {
+                    Some(Compiled::Indices(rm, cm)) => (value(rm, self.index, &rows, left, ng), value(cm, self.index, &columns, right, ng)),
+                    _ => (rows.get(left, ng), columns.get(right, ng)),
+                };
+                let (Some(l), Some(r)) = (l, r) else { return 0 };
                 let Some(offset) = l.checked_add(r) else { return 0 };
                 let v = if long {
                     (offset as usize).checked_mul(4).and_then(|o| u32_(d, array.checked_add(o)?)).map(|v| v as i32)
@@ -371,11 +490,73 @@ impl Cx<'_, '_> {
     }
 }
 
-impl Subtable<'_> {
+/// Whether an entry of the start state starts a machine's work (besides leaving the state).
+fn acts(format: Format, e: &Entry, extended: bool) -> bool {
+    match format {
+        Format::Contextual { .. } => e.flags & PUSH != 0 || Contextual::acts(e, extended),
+        Format::Anchors { .. } => e.flags & MARK != 0 || e.u16(0) != 0xFFFF,
+        _ => false,
+    }
+}
+
+/// Whether an entry changes positions (in any state of the machine).
+fn actionable(format: Format, e: &Entry, extended: bool) -> bool {
+    match format {
+        Format::Contextual { .. } => Contextual::acts(e, extended),
+        Format::Anchors { .. } => e.u16(0) != 0xFFFF,
+        _ => false,
+    }
+}
+
+impl<'a> Subtable<'a> {
+    /// Subtables `apply` passes over.
+    fn skipped(&self, with_gpos: bool) -> bool {
+        (with_gpos && (self.is_machine() || self.cross)) || self.variation || !self.horizontal
+    }
+
+    /// The entries of the lookups to compile: a machine's classes, a pair list's left glyphs,
+    /// the left and right lookups of the class formats.
+    fn lookups(&self, num_glyphs: u16) -> (Option<Entries>, Option<Entries>) {
+        match self.format {
+            Format::Pairs(pairs) => {
+                let mut left: Entries = pairs.as_chunks::<6>().0.iter().map(|p| (u16::from_be_bytes([p[0], p[1]]), 0)).collect();
+                left.dedup();
+                (Some(left), None)
+            }
+            Format::Classes { left, right, .. } => (left.entries(num_glyphs), right.entries(num_glyphs)),
+            Format::Table { rows, columns, .. } => (rows.entries(num_glyphs), columns.entries(num_glyphs)),
+            Format::Contextual { st, .. } | Format::Anchors { st, .. } => (st.class_lookup().and_then(|l| l.entries(num_glyphs)), None),
+            _ => (None, None),
+        }
+    }
+
+    fn fast<'c>(&'c self, index: &'c GlyphIndex) -> Option<Fast<'c>> {
+        match &self.compiled {
+            Some(Compiled::Machine(table)) => Some(Fast { index, table }),
+            _ => None,
+        }
+    }
+
     /// Whether some glyph of the run can start the subtable's work.
-    fn may_apply(&self, buf: &Buffer, num_glyphs: u16, extended: bool) -> bool {
+    fn may_apply(&self, buf: &Buffer, index: &GlyphIndex, num_glyphs: u16, extended: bool) -> bool {
         let glyphs = || buf.info.iter().map(|g| g.glyph);
         let d = self.data;
+        let format = self.format;
+        let acts = move |e: &Entry| acts(format, e, extended);
+        if let Some(c) = &self.compiled {
+            let marked = |map_marked: &dyn Fn(usize) -> bool, slow: &dyn Fn(u16) -> bool| glyphs().any(|g| index.get(g).map_or_else(|| slow(g), map_marked));
+            return match (c, format) {
+                (Compiled::Machine(_), Format::Contextual { st, .. } | Format::Anchors { st, .. }) => {
+                    self.fast(index).is_some_and(|f| f.may_act(&st, acts, glyphs(), num_glyphs))
+                }
+                (Compiled::Pairs(list), Format::Pairs(pairs)) => {
+                    marked(&|k| !list.range(k).is_empty(), &|g| pairs.as_chunks::<6>().0.iter().any(|p| u16::from_be_bytes([p[0], p[1]]) == g))
+                }
+                (Compiled::Offsets(m, _), Format::Classes { left, .. }) => marked(&|k| m.marked(k), &|g| left.get(g, num_glyphs).is_some()),
+                (Compiled::Indices(m, _), Format::Table { rows, .. }) => marked(&|k| m.marked(k), &|g| rows.get(g, num_glyphs).is_some()),
+                _ => false,
+            };
+        }
         match self.format {
             Format::Pairs(pairs) => {
                 let mut left: Vec<u16> = pairs.as_chunks::<6>().0.iter().map(|p| u16::from_be_bytes([p[0], p[1]])).collect();
@@ -389,8 +570,7 @@ impl Subtable<'_> {
             }),
             Format::Indexed { glyphs: n, .. } => n > 0 && !buf.info.is_empty(),
             Format::Table { rows, .. } => glyphs().any(|g| rows.get(g, num_glyphs).is_some()),
-            Format::Contextual { st, .. } => st.may_start(|e| e.flags & PUSH != 0 || Contextual::acts(e, extended), glyphs(), num_glyphs),
-            Format::Anchors { st, .. } => st.may_start(|e| e.flags & MARK != 0 || e.u16(0) != 0xFFFF, glyphs(), num_glyphs),
+            Format::Contextual { st, .. } | Format::Anchors { st, .. } => st.may_start(acts, glyphs(), num_glyphs),
             Format::Other => false,
         }
     }
@@ -544,6 +724,10 @@ impl Contextual<'_, '_, '_> {
 }
 
 impl Machine for Contextual<'_, '_, '_> {
+    fn idle(&self, e: &Entry) -> bool {
+        e.flags & PUSH == 0 && !Contextual::acts(e, self.extended)
+    }
+
     fn transition(&mut self, run: &mut Run, e: &Entry) {
         if e.flags & PUSH != 0 {
             if self.extended {
@@ -623,6 +807,10 @@ impl Anchors<'_, '_, '_> {
 }
 
 impl Machine for Anchors<'_, '_, '_> {
+    fn idle(&self, e: &Entry) -> bool {
+        e.flags & MARK == 0 && e.u16(0) == 0xFFFF
+    }
+
     fn transition(&mut self, run: &mut Run, e: &Entry) {
         if let Some(mark) = self.mark
             && e.u16(0) != 0xFFFF

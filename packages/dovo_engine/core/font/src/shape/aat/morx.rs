@@ -13,9 +13,10 @@ use super::super::Feature;
 use super::super::buffer::{Buffer, GlyphInfo};
 use super::super::gdef::Gdef;
 use super::super::layout::{GlyphSet, u16_, u32_};
-use super::lookup::Lookup;
+use super::compiled::{BUDGET, Collected, GlyphIndex, Values};
 use super::flag;
-use super::state::{DELETED_GLYPH, Entry, Machine, RangeFlags, Run, Seen, StateTable, drive};
+use super::lookup::Lookup;
+use super::state::{CompiledTable, DELETED_GLYPH, Entry, Fast, Machine, RangeFlags, Run, Seen, StateTable, drive};
 use crate::parse::Tag;
 
 const MAX_CHAINS: usize = 64;
@@ -41,11 +42,19 @@ enum Kind<'a> {
     Other,
 }
 
+/// A subtable's compiled lookup: a state table's classes or the noncontextual glyph map.
+#[derive(Clone, Debug)]
+enum Compiled {
+    Machine(CompiledTable),
+    Glyphs(Values<u16>),
+}
+
 #[derive(Clone, Debug)]
 struct Subtable<'a> {
     coverage: u32,
     flags: u32,
     kind: Kind<'a>,
+    compiled: Option<Compiled>,
 }
 
 #[derive(Clone, Debug)]
@@ -59,6 +68,8 @@ struct Chain<'a> {
 #[derive(Clone, Debug)]
 pub(in crate::shape) struct Morx<'a> {
     chains: Vec<Chain<'a>>,
+    /// The glyphs the compiled lookups list.
+    index: GlyphIndex,
 }
 
 impl<'a> Morx<'a> {
@@ -99,13 +110,36 @@ impl<'a> Morx<'a> {
                 // The subtable's data reaches to the table's end: offsets past the subtable that
                 // stay inside the table are read as they are.
                 let body = &data[s + 12..];
-                subtables.push(Subtable { coverage, flags, kind: Self::kind(coverage & 0xFF, body)? });
+                subtables.push(Subtable { coverage, flags, kind: Self::kind(coverage & 0xFF, body)?, compiled: None });
                 s += len;
             }
             chains.push(Chain { default_flags, features, subtables });
             at = end;
         }
-        Some(Morx { chains })
+        Some(Morx { chains, index: GlyphIndex::default() })
+    }
+
+    /// Compiles the lookups of the subtables `map` turns on, within the budget.
+    pub fn compile(&mut self, map: &AatMap, num_glyphs: u16) {
+        let on = |sub: &Subtable, ranges: &[RangeFlags]| ranges.iter().any(|r| r.flags & sub.flags != 0) && !sub.vertical_only();
+        let entries = self.chains.iter().zip(&map.chains).flat_map(|(c, ranges)| {
+            c.subtables.iter().map(move |s| s.lookup().filter(|_| on(s, ranges)).and_then(|l| l.entries(num_glyphs)))
+        });
+        let collected = Collected::new(entries.collect(), num_glyphs);
+        let index = &collected.index;
+        let mut budget = BUDGET.saturating_sub(index.bytes());
+        let subtables = self.chains.iter_mut().flat_map(|c| c.subtables.iter_mut());
+        for (sub, entries) in subtables.zip(&collected.entries) {
+            let Some(entries) = entries else { continue };
+            sub.compiled = match (sub.kind, sub.state_table()) {
+                (Kind::Noncontextual(_), _) if Collected::afford(&mut budget, Values::<u16>::cost(index.len())) => {
+                    Some(Compiled::Glyphs(Values::new(index, entries, 0, |v| (v as u16, true))))
+                }
+                (_, Some(st)) => st.compile(index, entries, |e| sub.acts(e), |e| sub.actionable(e), &mut budget).map(Compiled::Machine),
+                _ => None,
+            };
+        }
+        self.index = collected.index;
     }
 
     fn kind(kind: u32, body: &'a [u8]) -> Option<Kind<'a>> {
@@ -130,12 +164,12 @@ impl<'a> Morx<'a> {
                 if !ranges.iter().any(|r| r.flags & sub.flags != 0) {
                     continue;
                 }
-                if sub.coverage & ALL_DIRECTIONS == 0 && sub.coverage & VERTICAL != 0 {
-                    continue; // vertical text only
+                if sub.vertical_only() {
+                    continue;
                 }
                 let starts = match &seen {
-                    Some(s) => sub.may_apply(s.glyphs.iter().copied(), num_glyphs),
-                    None => sub.may_apply(buf.info.iter().map(|g| g.glyph), num_glyphs),
+                    Some(s) => sub.may_apply(s.glyphs.iter().copied(), &self.index, num_glyphs),
+                    None => sub.may_apply(buf.info.iter().map(|g| g.glyph), &self.index, num_glyphs),
                 };
                 if !starts {
                     continue;
@@ -150,7 +184,7 @@ impl<'a> Morx<'a> {
                     reversed = reverse;
                 }
                 let mut run = Run { buf: &mut *buf, idx: 0, ops: &mut ops, num_glyphs, seen: seen.as_mut() };
-                sub.apply(&mut run, ranges, gdef);
+                sub.apply(&mut run, ranges, &self.index, gdef);
             }
             if reversed {
                 buf.info.reverse();
@@ -386,32 +420,87 @@ fn replace(run: &mut Run, at: usize, glyph: u16, gdef: &Gdef) {
     }
 }
 
-impl Subtable<'_> {
-    /// Whether one of `glyphs` can start the subtable's work.
-    fn may_apply(&self, glyphs: impl Iterator<Item = u16>, num_glyphs: u16) -> bool {
-        let mut glyphs = glyphs;
+impl<'a> Subtable<'a> {
+    fn vertical_only(&self) -> bool {
+        self.coverage & ALL_DIRECTIONS == 0 && self.coverage & VERTICAL != 0
+    }
+
+    fn state_table(&self) -> Option<StateTable<'a>> {
         match self.kind {
-            Kind::Rearrangement(st) => st.may_start(Rearrangement::starts, glyphs, num_glyphs),
-            Kind::Contextual(st, _) => st.may_start(|e| e.flags & SET_MARK != 0 || e.u16(0) != 0xFFFF || e.u16(1) != 0xFFFF, glyphs, num_glyphs),
-            Kind::Ligature(st, _) => st.may_start(|e| e.flags & (SET_COMPONENT | PERFORM_ACTION) != 0, glyphs, num_glyphs),
-            Kind::Insertion(st, _) => st.may_start(
-                |e| e.flags & SET_MARK != 0 || (e.flags & (CURRENT_INSERT_COUNT | MARKED_INSERT_COUNT) != 0 && (e.u16(0) != 0xFFFF || e.u16(1) != 0xFFFF)),
-                glyphs,
-                num_glyphs,
-            ),
-            Kind::Noncontextual(l) => glyphs.any(|g| l.get(g, num_glyphs).is_some()),
-            Kind::Other => false,
+            Kind::Rearrangement(st) | Kind::Contextual(st, _) | Kind::Ligature(st, _) | Kind::Insertion(st, _) => Some(st),
+            Kind::Noncontextual(_) | Kind::Other => None,
         }
     }
 
-    fn apply(&self, run: &mut Run, ranges: &[RangeFlags], gdef: &Gdef) {
-        let flags = self.flags;
+    /// The lookup to compile: the state table's classes or the glyph map.
+    fn lookup(&self) -> Option<Lookup<'a>> {
         match self.kind {
-            Kind::Rearrangement(st) => drive(&st, run, ranges, flags, &mut Rearrangement::default()),
-            Kind::Contextual(st, subs) => drive(&st, run, ranges, flags, &mut Contextual::new(st, subs, gdef)),
-            Kind::Ligature(st, arrays) => drive(&st, run, ranges, flags, &mut Ligature::new(st, arrays, gdef)),
-            Kind::Insertion(st, at) => drive(&st, run, ranges, flags, &mut Insertion::new(st, at, gdef)),
+            Kind::Noncontextual(l) => Some(l),
+            _ => self.state_table()?.class_lookup(),
+        }
+    }
+
+    /// Whether an entry of the start state starts the machine's work (besides leaving the state).
+    fn acts(&self, e: &Entry) -> bool {
+        match self.kind {
+            Kind::Rearrangement(_) => Rearrangement::starts(e),
+            Kind::Contextual(..) => e.flags & SET_MARK != 0 || e.u16(0) != 0xFFFF || e.u16(1) != 0xFFFF,
+            Kind::Ligature(..) => e.flags & (SET_COMPONENT | PERFORM_ACTION) != 0,
+            Kind::Insertion(..) => {
+                e.flags & SET_MARK != 0 || (e.flags & (CURRENT_INSERT_COUNT | MARKED_INSERT_COUNT) != 0 && (e.u16(0) != 0xFFFF || e.u16(1) != 0xFFFF))
+            }
+            Kind::Noncontextual(_) | Kind::Other => false,
+        }
+    }
+
+    /// Whether an entry changes the run (in any state of the machine).
+    fn actionable(&self, e: &Entry) -> bool {
+        let (current, marked) = (e.u16(0) != 0xFFFF, e.u16(1) != 0xFFFF);
+        match self.kind {
+            Kind::Rearrangement(_) => e.flags & VERB != 0,
+            Kind::Contextual(..) => current || marked,
+            Kind::Ligature(..) => e.flags & PERFORM_ACTION != 0,
+            Kind::Insertion(..) => e.flags & (CURRENT_INSERT_COUNT | MARKED_INSERT_COUNT) != 0 && (current || marked),
+            Kind::Noncontextual(_) | Kind::Other => false,
+        }
+    }
+
+    fn fast<'c>(&'c self, index: &'c GlyphIndex) -> Option<Fast<'c>> {
+        match &self.compiled {
+            Some(Compiled::Machine(table)) => Some(Fast { index, table }),
+            _ => None,
+        }
+    }
+
+    /// Whether one of `glyphs` can start the subtable's work.
+    fn may_apply(&self, glyphs: impl Iterator<Item = u16> + Clone, index: &GlyphIndex, num_glyphs: u16) -> bool {
+        let mut glyphs = glyphs;
+        if let Kind::Noncontextual(l) = self.kind {
+            return match &self.compiled {
+                Some(Compiled::Glyphs(map)) => glyphs.any(|g| index.get(g).map_or_else(|| l.get(g, num_glyphs).is_some(), |k| map.marked(k))),
+                _ => glyphs.any(|g| l.get(g, num_glyphs).is_some()),
+            };
+        }
+        let Some(st) = self.state_table() else { return false };
+        match self.fast(index) {
+            Some(f) => f.may_act(&st, |e| self.acts(e), glyphs, num_glyphs),
+            None => st.may_start(|e| self.acts(e), glyphs, num_glyphs),
+        }
+    }
+
+    fn apply(&self, run: &mut Run, ranges: &[RangeFlags], index: &GlyphIndex, gdef: &Gdef) {
+        let flags = self.flags;
+        let fast = self.fast(index);
+        match self.kind {
+            Kind::Rearrangement(st) => drive(&st, fast, run, ranges, flags, &mut Rearrangement::default()),
+            Kind::Contextual(st, subs) => drive(&st, fast, run, ranges, flags, &mut Contextual::new(st, subs, gdef)),
+            Kind::Ligature(st, arrays) => drive(&st, fast, run, ranges, flags, &mut Ligature::new(st, arrays, gdef)),
+            Kind::Insertion(st, at) => drive(&st, fast, run, ranges, flags, &mut Insertion::new(st, at, gdef)),
             Kind::Noncontextual(l) => {
+                let map = match &self.compiled {
+                    Some(Compiled::Glyphs(map)) => Some(map),
+                    _ => None,
+                };
                 let mut range = 0usize;
                 for g in run.buf.info.iter_mut() {
                     if ranges.len() > 1 {
@@ -425,7 +514,11 @@ impl Subtable<'_> {
                             continue;
                         }
                     }
-                    if let Some(v) = l.get(g.glyph, run.num_glyphs) {
+                    let v = match (map, index.get(g.glyph)) {
+                        (Some(map), Some(k)) => map.marked(k).then(|| map.value(k) as u32),
+                        _ => l.get(g.glyph, run.num_glyphs),
+                    };
+                    if let Some(v) = v {
                         set_glyph(g, v as u16, gdef);
                         if let Some(s) = run.seen.as_deref_mut() {
                             s.add(v as u16);
@@ -494,6 +587,10 @@ impl Rearrangement {
 }
 
 impl Machine for Rearrangement {
+    fn idle(&self, e: &Entry) -> bool {
+        e.flags & (MARK_FIRST | MARK_LAST | VERB) == 0
+    }
+
     fn transition(&mut self, run: &mut Run, e: &Entry) {
         let len = run.buf.info.len();
         if e.flags & MARK_FIRST != 0 {
@@ -580,6 +677,10 @@ impl<'s, 'g> Contextual<'s, 'g> {
 }
 
 impl Machine for Contextual<'_, '_> {
+    fn idle(&self, e: &Entry) -> bool {
+        e.flags & SET_MARK == 0 && e.u16(0) == 0xFFFF && e.u16(1) == 0xFFFF
+    }
+
     fn transition(&mut self, run: &mut Run, e: &Entry) {
         let len = run.buf.info.len();
         // At the end of the text only a mark that was set takes substitutions.
@@ -620,6 +721,10 @@ impl<'s, 'g> Ligature<'s, 'g> {
 }
 
 impl Machine for Ligature<'_, '_> {
+    fn idle(&self, e: &Entry) -> bool {
+        e.flags & (SET_COMPONENT | PERFORM_ACTION) == 0
+    }
+
     fn transition(&mut self, run: &mut Run, e: &Entry) {
         let idx = run.idx;
         if e.flags & SET_COMPONENT != 0 {
@@ -741,6 +846,10 @@ impl<'s, 'g> Insertion<'s, 'g> {
 }
 
 impl Machine for Insertion<'_, '_> {
+    fn idle(&self, e: &Entry) -> bool {
+        e.flags & SET_MARK == 0 && e.u16(0) == 0xFFFF && e.u16(1) == 0xFFFF
+    }
+
     fn transition(&mut self, run: &mut Run, e: &Entry) {
         let flags = e.flags;
         let mark_at = run.idx;
