@@ -1,5 +1,5 @@
 // What the image engine (the core's dovo_img_* interface) leaves to the system: HEIC read and
-// written through ImageIO (the hardware HEVC codec), subject masks (ImageSubjects.swift), and
+// written through ImageIO (the hardware HEVC codec), subject masks and text regions (ImageSubjects.swift), and
 // text laid out by Core Text into outlines. install() hands the core a table of C functions, so the
 // Dart layer keeps one binding (the core's) and these stay referenced in a release build.
 
@@ -30,6 +30,9 @@ public enum ImagePlatform {
       },
       subject_instances: { picture, out in
         ImageSubjects.things(picture, out)
+      },
+      text_regions: { picture, out in
+        ImageSubjects.text(picture, out)
       })
     if !ImageSubjects.findsThings { table.subject_instances = nil }
     dovo_img_set_platform(&table)
