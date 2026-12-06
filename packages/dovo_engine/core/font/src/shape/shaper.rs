@@ -105,4 +105,10 @@ impl Shaper {
             Shaper::Standard => ZeroMarks::ByGdefLate,
         }
     }
+
+    /// Whether the old `kern` table stands in when GPOS has no kerning (the Indic model never
+    /// uses it).
+    pub fn legacy_kern(self) -> bool {
+        matches!(self, Shaper::Standard)
+    }
 }

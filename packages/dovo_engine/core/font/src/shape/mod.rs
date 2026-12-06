@@ -154,7 +154,7 @@ impl<'p, 'a> ShapePlan<'p, 'a> {
         }
 
         let plan = FeaturePlan::new(&set, gsub.as_ref(), gpos.as_ref(), &script_tags, options.language, coords);
-        let kern_table = plan.masks.kern != 0 && !plan.gpos.has_kern && font.has_kern_table();
+        let kern_table = shaper.legacy_kern() && plan.masks.kern != 0 && !plan.gpos.has_kern && font.has_kern_table();
         ShapePlan { font, coords: coords.to_vec(), rtl, gdef, gsub, gpos, plan, kern_table, shaper }
     }
 

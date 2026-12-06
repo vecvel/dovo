@@ -72,9 +72,7 @@ pub(super) mod pos {
     pub const PRE_C: u8 = 3;
     pub const BASE_C: u8 = 4;
     pub const AFTER_MAIN: u8 = 5;
-    pub const BEFORE_SUB: u8 = 7;
     pub const BELOW_C: u8 = 8;
-    pub const AFTER_SUB: u8 = 9;
     pub const POST_C: u8 = 11;
     pub const AFTER_POST: u8 = 12;
     pub const SMVD: u8 = 13;
@@ -1269,9 +1267,6 @@ impl<'x, 'a> Knowledge<'x, 'a> {
                 }
                 merge_clusters(info, new_pos, i + 1);
                 info[new_pos..=i].rotate_right(1);
-                if new_pos <= base && base < i {
-                    base += 1;
-                }
             }
         }
 
