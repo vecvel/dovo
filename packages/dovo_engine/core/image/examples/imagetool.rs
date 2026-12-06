@@ -18,13 +18,20 @@
 //!                                                size and best-of-3 milliseconds
 //!     imagetool ssim <a.pam> <b.pam>            SSIM (11x11 Gaussian window) of Y', Cb and Cr
 //!                                                (BT.601), weighted 6:1:1
+//!     imagetool cutout <picture.pam> <subject.pam> <text.pam|-> <out.pam> [keep-text]
+//!                                                the subject's matte as the cut-out makes it
+//!                                                from the platform's subject matte and text
+//!                                                lines (saved by scripts/cutout_bench), and
+//!                                                milliseconds
 use std::time::Instant;
 
 use dovo_base::compress::{deflate, inflate};
 use dovo_base::pixels::{Format, Layout, Limits, Picture, PictureRef};
+use dovo_image::compose::Path;
 use dovo_image::formats::detect::{ImageFormat, detect};
 use dovo_image::formats::{Decoded, Error, Flow, gif, jpeg, png, tiff};
 use dovo_image::metadata::Metadata;
+use dovo_image::recipe::{self, Platform, TextAlign};
 
 fn decode(data: &[u8]) -> Result<Decoded, Error> {
     dovo_image::formats::read(data, &Limits::DEFAULT)
@@ -69,6 +76,30 @@ fn read_pam(path: &str) -> Picture {
         Picture::from_u16(w, h, Format::new(layout, 16), samples).expect("PAM size")
     } else {
         Picture::from_u8(w, h, Format::new(layout, 8), body[..w * h * depth].to_vec()).expect("PAM size")
+    }
+}
+
+/// The platform's answers read from files, for the cut-out run off the device.
+struct Saved {
+    subject: Picture,
+    text: Option<Picture>,
+}
+
+impl Platform for Saved {
+    fn decode(&self, _: &[u8], _: usize) -> Result<Decoded, recipe::Error> {
+        Err(recipe::Error::Unsupported("reading this format"))
+    }
+    fn encode_heic(&self, _: &PictureRef<'_>, _: &Metadata, _: u8) -> Result<Vec<u8>, recipe::Error> {
+        Err(recipe::Error::Unsupported("writing HEIC"))
+    }
+    fn subject_matte(&self, _: &PictureRef<'_>) -> Result<Picture, recipe::Error> {
+        Ok(self.subject.clone())
+    }
+    fn text_regions(&self, _: &PictureRef<'_>) -> Result<Picture, recipe::Error> {
+        self.text.clone().ok_or(recipe::Error::Unsupported("finding text"))
+    }
+    fn text_path(&self, _: &str, _: &str, _: f64, _: f64, _: TextAlign) -> Result<Path, recipe::Error> {
+        Err(recipe::Error::Unsupported("text"))
     }
 }
 
@@ -232,6 +263,15 @@ fn main() {
             std::fs::write(arg(2), &file).expect("write output");
             println!("{} {ms:.3}", file.len());
         }
+        "cutout" => {
+            let picture = read_pam(arg(1));
+            let saved = Saved { subject: read_pam(arg(2)), text: (arg(3) != "-").then(|| read_pam(arg(3))) };
+            let keep_text = args.get(5).is_some_and(|a| a == "keep-text");
+            let t = Instant::now();
+            let matte = dovo_image::subject::matte(&saved, &picture, keep_text).expect("cut-out");
+            println!("{:.1}", t.elapsed().as_secs_f64() * 1e3);
+            write_pam(arg(4), &matte.view());
+        }
         "ssim" => println!("{:.6}", ssim(&read_pam(arg(1)), &read_pam(arg(2)))),
         _ => usage(),
     }
@@ -305,6 +345,6 @@ fn plane_ssim(x: &[f64], y: &[f64], w: usize, h: usize) -> f64 {
 }
 
 fn usage() -> ! {
-    eprintln!("usage: imagetool deflate|inflate|decode|time-decode|png-encode|jpeg-encode|ssim ...");
+    eprintln!("usage: imagetool deflate|inflate|decode|time-decode|png-encode|jpeg-encode|cutout|ssim ...");
     std::process::exit(2)
 }
