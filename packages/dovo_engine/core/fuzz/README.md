@@ -1,8 +1,8 @@
 # Core fuzzing
 
 libFuzzer targets (cargo-fuzz) for every container reader and every audio and video decoder in the
-core (`../av`, with `../base`), the still-picture readers and writers (`../image`) and the deflate
-codec. This is its own cargo workspace: the core's stable `cargo build` /
+core (`../av`, with `../base`), the still-picture readers and writers (`../image`), the font
+readers, shaper, subsetter and catalog (`../font`), and the deflate codec and the Brotli decoder. This is its own cargo workspace: the core's stable `cargo build` /
 `cargo test` never build it. Running needs the nightly toolchain and cargo-fuzz:
 
     rustup toolchain install nightly
@@ -60,6 +60,19 @@ codec. This is its own cargo workspace: the core's stable `cargo build` /
   may go past its limit, and the two must agree on valid raw streams.
 - `compress_deflate`: the first byte picks the level (0 to 12) and how the rest is split; the rest
   is compressed raw, zlib and in pieces, and must inflate back unchanged (trailer checked).
+- `compress_brotli`: each input is a Brotli stream, decoded whole with a 1 MB output limit, which
+  it may not pass; a stream that decodes must give the same bytes when decoded again.
+- `font_sfnt`, `font_woff2` (`src/font.rs`): each input is a font file (TrueType, OpenType, a
+  collection, WOFF or WOFF 2.0; the two differ in their seeds). Up to 4 faces: metrics, names, cmap,
+  kerning and up to 256 glyphs' outlines and metrics, at the default and, for a variable face, at
+  every axis's ends; every coordinate must be finite. A subset of the first glyphs must read back
+  with the same outlines, with its PDF width arrays and ToUnicode map.
+- `font_cff`, `font_type1`: a bare CFF or CFF2 font (the first byte picks) or a Type 1 font (PFA,
+  PFB or hex): names, encodings and up to 256 outlines and widths; a CFF subset must read back.
+- `font_shape`: a 16-bit length, a font of that length, an options byte (script, direction,
+  features) and UTF-8 text; every cluster must be a character boundary and every advance finite.
+- `font_catalog`: a font catalog's text; one that reads must write back to the same catalog, and
+  every name in it is matched against it.
 - `kernel_*`: the C SIMD kernels (`../../kernels/av`, `../../kernels/image` for `jpeg` and `compose`, and
   `../../kernels/base` for `crc32`), one
   target per family: `transform` (MPEG IDCT, VC-1, WMV and X8 transforms, residual writers),
@@ -89,7 +102,8 @@ so every target, not only `kernel_*`, runs sanitized C. With `-p` it builds the 
 paths (`-U__aarch64__`, into `target/plain-c`), the code other CPUs run.
 
 Adding a reader or decoder: add it to `READER_TARGETS` or `DECODER_TARGETS` in `src/lib.rs` (a
-still-picture format: `IMAGE_TARGETS` in `src/image.rs`; a kernel: `KERNEL_TARGETS` in
+still-picture format: `IMAGE_TARGETS` in `src/image.rs`; a font parser: `FONT_TARGETS` in
+`src/font.rs`; a kernel: `KERNEL_TARGETS` in
 `src/kernels/mod.rs` with its twin), then run `./gen-targets.sh` to
 write its `fuzz_targets/` file and `Cargo.toml` entry.
 
@@ -132,6 +146,12 @@ here replays those seeds (without sanitizers), and every fuzz run starts from th
   colour profiles, noise for the structured targets, and deflate inputs and streams from the
   synthesized files, written by `make_seeds synth`.
   `cargo test --no-default-features` replays them and checks the pictures read undamaged.
+- `seeds/compress_brotli` (committed): Brotli streams of our own text, samples and noise at several
+  qualities and windows, copies of streams in `../base/tests/data/brotli` (made with the reference
+  encoder; we have no Brotli encoder of our own).
+- `seeds/font_*` (committed): our own synthesized fonts (TrueType, variable TrueType, WOFF, WOFF 2.0
+  with null transforms, collections, bare CFF, Type 1 as PFA and PFB), shaping inputs and catalogs,
+  written by `make_seeds synth`.
 - `seeds/kernel_*` (committed): inputs of fixed kernel findings.
 - `corpus/` (local, ignored): derived from third-party test media by `seed-corpus.sh`; never
   commit it.

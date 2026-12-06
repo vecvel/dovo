@@ -47,8 +47,16 @@ version = "0.0.0"
 dependencies = [
  "dovo_av",
  "dovo_base",
+ "dovo_font",
  "dovo_image",
  "libfuzzer-sys",
+]
+
+[[package]]
+name = "dovo_font"
+version = "1.2.0"
+dependencies = [
+ "dovo_base",
 ]
 
 [[package]]
