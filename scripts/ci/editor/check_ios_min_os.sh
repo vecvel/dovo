@@ -4,7 +4,9 @@
 #. It checks every Mach-O image and static archive member in the given paths:
 #
 #   1. minimum OS: LC_BUILD_VERSION / LC_VERSION_MIN_IPHONEOS (`xcrun vtool -show-build`, or
-#      `otool -l` for archive members) must be <= the floor for every iOS / iOS-simulator slice;
+#      `otool -l` for archive members) must be <= the floor for every iOS / iOS-simulator slice.
+#      An app extension (PlugIns/*.appex) is held to its own MinimumOSVersion when that is higher:
+#      iOS doesn't load an extension below its minimum, so its binaries only have to run there;
 #   2. linked libraries (`otool -L` / `otool -l`): no strongly linked framework or Swift runtime
 #      dylib introduced after the floor (NEWER_LIBRARIES below); a framework introduced after the
 #      floor may only be weak-linked when it is on the allowlist (WEAK_ALLOWLIST: adopting one
@@ -31,9 +33,10 @@
 #
 # --self-test builds negative fixtures (a strongly bound iOS 17 symbol at minimum OS 15.0, a
 # binary, an archive member and an embedded framework built for iOS 17, a strongly linked iOS 16
-# framework, a weak-linked iOS 16 framework outside the allowlist) and positive ones (the same
-# iOS 17 symbol behind __builtin_available, weak links to BackgroundTasks and to an allowlisted
-# iOS 16 framework, a clean archive) and checks that the script fails and passes on exactly those.
+# framework, a weak-linked iOS 16 framework outside the allowlist, an extension built for iOS 17
+# that declares 16.0) and positive ones (the same iOS 17 symbol behind __builtin_available, weak
+# links to BackgroundTasks and to an allowlisted iOS 16 framework, a clean archive, an extension
+# built for and declaring iOS 17) and checks that the script fails and passes on exactly those.
 #
 # Environment: DOVO_IOS_MIN_OS (default 15.0), DOVO_MIN_OS_WEAK_ALLOW (extra allowlist names).
 # Output names binaries relative to the given path; it never prints media or user content.
@@ -45,8 +48,9 @@ MIN_OS="${DOVO_IOS_MIN_OS:-15.0}"
 # Frameworks introduced after the floor that may be weak-linked. A weak link is only safe when
 # every use is guarded, so a new entry needs a review of the code that uses it. BackgroundTasks
 # exists on iOS 15 but its iOS 26 continued-processing API is what the export service guards
-#, so it is listed for the record.
-WEAK_ALLOWLIST="BackgroundTasks ${DOVO_MIN_OS_WEAK_ALLOW:-}"
+#, so it is listed for the record. ActivityKit: the Live Activity bridges in ios/Runner
+# (downloads, Share on Wi-Fi) call it only behind #available(iOS 16.1) / #available(iOS 16.2).
+WEAK_ALLOWLIST="BackgroundTasks ActivityKit ${DOVO_MIN_OS_WEAK_ALLOW:-}"
 
 # System frameworks and Swift runtime dylibs introduced after iOS 15.0 ("name first-iOS-version").
 # Strongly linking one of these makes dyld abort the launch on older iOS. Extend this list when the
@@ -163,12 +167,22 @@ self_test() {
   cp "$dir/pos_weak_ios17_symbol" "$dir/Neg.app/Neg"
   cc -target arm64-apple-ios17.0 -dynamiclib "$dir/a.c" -install_name @rpath/Late.framework/Late \
     -o "$dir/Neg.app/Frameworks/Late.framework/Late"
+  # Extensions built for iOS 17: fine when the extension declares 17.0, not when it declares 16.0.
+  local app declared
+  for app in Pos_appex.app:17.0 Neg_appex.app:16.0; do
+    declared="${app#*:}"; app="${app%%:*}"
+    mkdir -p "$dir/$app/PlugIns/Late.appex"
+    cp "$dir/pos_weak_ios17_symbol" "$dir/$app/${app%.app}"
+    cc -target arm64-apple-ios17.0 "$dir/plain.c" -o "$dir/$app/PlugIns/Late.appex/Late"
+    plutil -create xml1 "$dir/$app/PlugIns/Late.appex/Info.plist"
+    plutil -insert MinimumOSVersion -string "$declared" "$dir/$app/PlugIns/Late.appex/Info.plist"
+  done
 
   local name expect got allow
   for name in neg_strong_ios17_symbol pos_weak_ios17_symbol neg_minos_17 neg_archive_member_17.a \
     pos_archive.a neg_strong_framework_16 pos_weak_floor_framework neg_weak_newer_not_allowlisted \
-    pos_weak_newer_allowlisted Neg.app; do
-    case "$name" in pos_*) expect=0 ;; *) expect=1 ;; esac
+    pos_weak_newer_allowlisted Neg.app Pos_appex.app Neg_appex.app; do
+    case "$name" in pos_* | Pos_*) expect=0 ;; *) expect=1 ;; esac
     allow=""
     [ "$name" = pos_weak_newer_allowlisted ] && allow=AppIntents
     got=0
@@ -307,8 +321,21 @@ in_weak_allowlist() {
   return 1
 }
 
+# The floor a binary is held to: MIN_OS, or the MinimumOSVersion of the app extension holding it
+# when that is higher.
+floor_for() {
+  local file="$1" appex declared
+  case "$file" in
+    *.appex/*) appex="${file%%.appex/*}.appex" ;;
+    *) echo "$MIN_OS"; return ;;
+  esac
+  declared="$(plutil -extract MinimumOSVersion raw -o - "$appex/Info.plist" 2>/dev/null || true)"
+  if [ -n "$declared" ] && vgt "$declared" "$MIN_OS"; then echo "$declared"; else echo "$MIN_OS"; fi
+}
+
 check_binary() {
-  local file="$1" label="$2" arch archs platform_seen=false
+  local file="$1" label="$2" arch archs platform_seen=false floor
+  floor="$(floor_for "$file")"
   archs="$(xcrun lipo -archs "$file" 2>/dev/null || true)"
   if [ -z "$archs" ]; then
     note "$label: no architectures (skipped)"
@@ -324,8 +351,8 @@ check_binary() {
       case "$platform" in
         2 | 7 | IOS | IOSSIMULATOR)
           platform_seen=true
-          if vgt "$minos" "$MIN_OS"; then
-            record_failure "$label${member:+ ($member)} [$arch]: minimum iOS $minos is above $MIN_OS"
+          if vgt "$minos" "$floor"; then
+            record_failure "$label${member:+ ($member)} [$arch]: minimum iOS $minos is above $floor"
           fi
           ;;
         *)
@@ -343,10 +370,10 @@ check_binary() {
         since="$(newer_version_of "$name")"
         case "$path" in
           /System/Library/Frameworks/* | /usr/lib/swift/*)
-            if [ "$kind" = STRONG ] && [ -n "$since" ] && vgt "$since" "$MIN_OS"; then
+            if [ "$kind" = STRONG ] && [ -n "$since" ] && vgt "$since" "$floor"; then
               record_failure "$label [$arch]: strongly links $name (iOS $since); weak-link it and guard every use"
             fi
-            if [ "$kind" = WEAK ] && [ -n "$since" ] && vgt "$since" "$MIN_OS" && ! in_weak_allowlist "$name"; then
+            if [ "$kind" = WEAK ] && [ -n "$since" ] && vgt "$since" "$floor" && ! in_weak_allowlist "$name"; then
               record_failure "$label [$arch]: weak-links $name (iOS $since), which is not on the allowlist (review its guards, then add it to WEAK_ALLOWLIST)"
             fi
             if [ "$kind" = WEAK ]; then echo "$name" >>"$WORK/weak.txt"; fi
@@ -356,12 +383,12 @@ check_binary() {
     fi
 
     # 3. Strongly bound undefined symbols, grouped by the library they come from.
-    xcrun nm -arch "$arch" -um "$file" 2>/dev/null | awk -v label="$label" '
+    xcrun nm -arch "$arch" -um "$file" 2>/dev/null | awk -v label="$label" -v floor="$floor" '
       /\(undefined\)/ && !/weak external/ {
         sym = ""; from = "unknown";
         for (i = 1; i <= NF; i++) if ($i == "external") { sym = $(i + 1); break }
         if (match($0, /\(from [^)]*\)/)) { from = substr($0, RSTART + 6, RLENGTH - 7) }
-        if (sym != "") print from "\t" sym "\t" label
+        if (sym != "") print floor "\t" from "\t" sym "\t" label
       }' >>"$SYMBOLS" || true
   done
   if [ "$platform_seen" != true ] && ! is_archive "$file"; then
@@ -399,9 +426,22 @@ probe_headers_for() {
 
 PROBED=0
 UNDECLARED=0
+# Probes the symbols of every binary held to one floor (rows of $SYMBOLS whose first field is it).
 probe_symbols() {
+  local floor
   [ -s "$SYMBOLS" ] || return 0
-  sort -u -t "$(printf '\t')" -k1,1 -k2,2 "$SYMBOLS" >"$WORK/sorted.tsv"
+  for floor in $(cut -f1 "$SYMBOLS" | sort -u); do
+    awk -F '\t' -v f="$floor" -v OFS='\t' '$1 == f { print $2, $3, $4 }' "$SYMBOLS" |
+      sort -u -t "$(printf '\t')" -k1,1 -k2,2 >"$WORK/sorted.tsv"
+    probe_floor "$floor"
+  done
+  if [ -s "$WORK/symbol_failures.txt" ]; then
+    while IFS= read -r line; do record_failure "$line"; done <"$WORK/symbol_failures.txt"
+  fi
+}
+
+probe_floor() {
+  local floor="$1"
   local libs lib
   libs="$(cut -f1 "$WORK/sorted.tsv" | sort -u)"
   while IFS= read -r lib; do
@@ -423,7 +463,7 @@ probe_symbols() {
     [ "${count:-0}" -eq 0 ] && continue
     PROBED=$((PROBED + count))
     local errors
-    errors="$(xcrun --sdk iphoneos clang -isysroot "$SDK" -target "arm64-apple-ios$MIN_OS" -fmodules \
+    errors="$(xcrun --sdk iphoneos clang -isysroot "$SDK" -target "arm64-apple-ios$floor" -fmodules \
       -fsyntax-only -ferror-limit=0 -Wno-deprecated-declarations -Wno-unused-function \
       -Werror=unguarded-availability -Werror=unguarded-availability-new -x objective-c "$probe" 2>&1 || true)"
     UNDECLARED=$((UNDECLARED + $(printf '%s\n' "$errors" | grep -c "undeclared identifier" || true)))
@@ -435,9 +475,6 @@ probe_symbols() {
         echo "${where:-?}: strongly binds $sym from $lib (iOS $since); guard it with #available so it is weak-linked"
       done >>"$WORK/symbol_failures.txt"
   done <<<"$libs"
-  if [ -s "$WORK/symbol_failures.txt" ]; then
-    while IFS= read -r line; do record_failure "$line"; done <"$WORK/symbol_failures.txt"
-  fi
 }
 
 # ---------------------------------------------------------------------------------------------
