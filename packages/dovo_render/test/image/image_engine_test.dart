@@ -23,7 +23,8 @@ void main() {
 
   test('feature bits and error codes follow the core', () {
     final f = ImageFeatures.fromBits(2 | 8);
-    expect((f.readHeif, f.writeHeic, f.subject, f.text), (false, true, false, true));
+    expect((f.readHeif, f.writeHeic, f.subject, f.text, f.things), (false, true, false, true, false));
+    expect(ImageFeatures.fromBits(4 | 16).things, isTrue, reason: 'each thing in front on its own');
     expect(ImageErrorCode.of(5), ImageErrorCode.cancelled);
     expect(ImageErrorCode.of(9), ImageErrorCode.argument);
     expect(ImageErrorCode.of(99), ImageErrorCode.fault);

@@ -108,7 +108,7 @@ fn layouts_match_the_header() {
     let word = size_of::<usize>();
     assert_eq!(size_of::<DovoImgPixels>(), 3 * word + 16);
     assert_eq!(offset_of!(DovoImgPixels, frames), 3 * word + 12);
-    assert_eq!(size_of::<DovoImgPlatform>(), 4 * word);
+    assert_eq!(size_of::<DovoImgPlatform>(), 5 * word);
 }
 
 /// Every dovo_img_ function the header declares is in the keep table, and only those.
@@ -252,6 +252,41 @@ unsafe extern "C" fn left_half(picture: *const DovoImgPixels, out: *mut DovoImgP
     0
 }
 
+/// Two things in front: the left half and the right half; all of the subject first.
+unsafe extern "C" fn halves(picture: *const DovoImgPixels, out: *mut DovoImgPixels) -> i32 {
+    let p = unsafe { &*picture };
+    assert_eq!(p.channels, 4);
+    let (w, h) = (p.width as usize, p.height as usize);
+    let m = dovo_img_pixels_new(p.width, p.height * 3, 1);
+    let data = unsafe { std::slice::from_raw_parts_mut(m.ptr, m.len) };
+    for (i, v) in data.iter_mut().enumerate() {
+        let (x, frame) = (i % w, i / (w * h));
+        *v = match frame {
+            0 => 255,
+            1 if x < w / 2 => 255,
+            2 if x >= w / 2 => 255,
+            _ => 0,
+        };
+    }
+    unsafe { out.write(m) };
+    0
+}
+
+/// A stack whose height isn't a whole number of pictures.
+unsafe extern "C" fn torn(picture: *const DovoImgPixels, out: *mut DovoImgPixels) -> i32 {
+    let p = unsafe { &*picture };
+    unsafe { out.write(dovo_img_pixels_new(p.width, p.height + 1, 1)) };
+    0
+}
+
+fn instances(job: *mut DovoImgJob, w: u32, h: u32) -> (i32, DovoImgPixels) {
+    let mut rgba = vec![9u8; (w * h * 4) as usize];
+    let picture = DovoImgPixels { ptr: rgba.as_mut_ptr(), len: rgba.len(), cap: 0, width: w, height: h, channels: 4, frames: 1 };
+    let mut out = DovoImgPixels::EMPTY;
+    let r = unsafe { dovo_img_subject_instances(job, &picture, &mut out) };
+    (r, out)
+}
+
 /// One 0.6 em box per character, as path commands.
 unsafe extern "C" fn boxes(text: *const u8, len: usize, _font: *const u8, _font_len: usize, size: f64, _max: f64, _align: i32, out: *mut DovoBuffer) -> i32 {
     let text = std::str::from_utf8(unsafe { std::slice::from_raw_parts(text, len) }).unwrap();
@@ -282,9 +317,9 @@ unsafe extern "C" fn heic(picture: *const DovoImgPixels, _icc: *const u8, _icc_l
 
 #[test]
 fn the_platform_table_supplies_heic_subjects_and_text() {
-    let table = DovoImgPlatform { decode: None, encode_heic: Some(heic), subject_matte: Some(left_half), text_path: Some(boxes) };
+    let table = DovoImgPlatform { decode: None, encode_heic: Some(heic), subject_matte: Some(left_half), text_path: Some(boxes), subject_instances: Some(halves) };
     unsafe { dovo_img_set_platform(&table) };
-    assert_eq!(dovo_img_features(), FEATURE_HEIC | FEATURE_SUBJECT | FEATURE_TEXT);
+    assert_eq!(dovo_img_features(), FEATURE_HEIC | FEATURE_SUBJECT | FEATURE_TEXT | FEATURE_INSTANCES);
 
     let jpeg = camera_jpeg();
     let s = source(&jpeg);
@@ -304,8 +339,27 @@ fn the_platform_table_supplies_heic_subjects_and_text() {
     assert_eq!(px(5, 40)[3], 255);
     // Inside the first box (x 2..8, y 3..13): red.
     assert_eq!(px(4, 6), [255, 0, 0, 255]);
+
+    // Each thing in front on its own, after all of the subject: three 6 x 4 mattes.
+    let (r, m) = instances(job, 6, 4);
+    assert_eq!((r, m.width, m.height, m.channels, m.frames, m.len), (OK, 6, 4, 1, 3, 72));
+    let bytes = unsafe { std::slice::from_raw_parts(m.ptr, m.len) };
+    assert_eq!(&bytes[..6], &[255; 6]);
+    assert_eq!(&bytes[24..30], &[255, 255, 255, 0, 0, 0]);
+    assert_eq!(&bytes[48..54], &[0, 0, 0, 255, 255, 255]);
+    unsafe { dovo_img_pixels_free(m) };
+    // A picture that isn't what it says, or mattes that aren't a whole stack, are refused.
+    let mut bad = DovoImgPixels::EMPTY;
+    assert_eq!(unsafe { dovo_img_subject_instances(job, ptr::null(), &mut bad) }, ARGUMENT);
+    let torn_table = DovoImgPlatform { subject_instances: Some(torn), ..table };
+    unsafe { dovo_img_set_platform(&torn_table) };
+    let (r, m) = instances(job, 6, 4);
+    assert_eq!((r, m.ptr.is_null()), (PLATFORM, true));
     unsafe {
         dovo_img_set_platform(ptr::null());
+    }
+    assert_eq!(instances(job, 6, 4).0, UNSUPPORTED);
+    unsafe {
         dovo_img_job_free(job);
         dovo_img_source_free(s);
     }
