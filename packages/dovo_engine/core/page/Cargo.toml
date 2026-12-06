@@ -1,0 +1,10 @@
+[package]
+name = "dovo_page"
+version = "1.2.0"
+edition = "2024"
+publish = false
+description = "Dovo engine core, the page model: one format-neutral description of a page (text, paths, images, shadings, clips, groups, marked content, sources) that rendering, text, inspectors and editing read, the sink an interpreter fills it through, and its replay onto draw."
+license = "LicenseRef-Proprietary"
+
+[dependencies]
+dovo_draw = { path = "../draw" }

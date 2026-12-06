@@ -20,8 +20,20 @@
 //!   remove, change a box) and the write options. An incremental save must keep the original as
 //!   its prefix and a full save (tables or streams, object streams, compression, AES-256) must
 //!   reopen with the pages the edited document shows.
+//! - `pdf_content`: the first byte picks what the sink wants; the rest, cut at the first two zero
+//!   bytes, is a page's content stream and a form's. The page has a font of every kind (a
+//!   standard font, a composite one with a Unicode map, a Type 3 one), the form (which may call
+//!   itself), an image, a graphics state, colour spaces, a pattern, a shading and marked-content
+//!   properties. The page is read three ways (text only, the model with what the byte picks, the
+//!   whole model): the text must be the same each time, and every item's and glyph's source
+//!   must lie inside its stream.
 
+use std::collections::HashMap;
 use std::sync::Arc;
+
+use dovo_page::Wants;
+use dovo_page::model::{ItemKind, SourceKind};
+use dovo_pdf::content::{ResourceCache, page_model, page_text};
 
 use dovo_pdf::crypt::{Method, Permissions, Rng, Security};
 use dovo_pdf::filter::{self, Filter};
@@ -31,7 +43,7 @@ use dovo_pdf::write::push_object;
 use dovo_pdf::{BoxKind, Dict, Document, Encryption, Limits, Name, Object, Rect, Ref, Stream, WriteOptions, xref};
 
 /// The PDF targets.
-pub const PDF_TARGETS: &[&str] = &["pdf_parser", "pdf_xref", "pdf_filters", "pdf_crypt", "pdf_write"];
+pub const PDF_TARGETS: &[&str] = &["pdf_parser", "pdf_xref", "pdf_filters", "pdf_crypt", "pdf_write", "pdf_content"];
 
 /// Bytes one decoded stream may hold here.
 const STREAM_LIMIT: usize = 16 << 20;
@@ -46,6 +58,7 @@ pub fn fuzz_pdf(name: &str, data: &[u8]) {
         "pdf_filters" => fuzz_filters(data),
         "pdf_crypt" => fuzz_crypt(data),
         "pdf_write" => fuzz_write(data),
+        "pdf_content" => fuzz_content(data),
         _ => panic!("unknown pdf target {name}"),
     }
 }
@@ -118,6 +131,171 @@ fn read_all(doc: &Document) {
         }
     }
     let _ = doc.acroform_dict();
+}
+
+fn name(n: &[u8]) -> Object {
+    Object::Name(Name::new(n))
+}
+
+fn dict(entries: &[(&[u8], Object)]) -> Dict {
+    let mut d = Dict::new();
+    for (k, v) in entries {
+        d.set(*k, v.clone());
+    }
+    d
+}
+
+fn numbers(v: &[f64]) -> Object {
+    Object::Array(v.iter().map(|&n| Object::Real(n)).collect())
+}
+
+/// A page with every kind of resource; its contents and its form's are the given streams.
+/// Returns the document and the page's and the form's references.
+fn content_page(page: &[u8], form: &[u8]) -> (Document, Ref, Ref) {
+    let mut doc = Document::new();
+    let helvetica = doc.add(Object::Dict(dict(&[(b"Subtype", name(b"Type1")), (b"BaseFont", name(b"Helvetica"))])));
+    let to_unicode = doc.add(Object::from(Stream::new(
+        Dict::new(),
+        b"1 begincodespacerange <0000> <FFFF> endcodespacerange 1 beginbfrange <0001> <0005> <0041> endbfrange".to_vec(),
+    )));
+    let cid_font = dict(&[
+        (b"Subtype", name(b"CIDFontType2")),
+        (b"BaseFont", name(b"Fuzz")),
+        (b"W", Object::Array(vec![Object::Int(1), numbers(&[500.0, 600.0])])),
+        (b"DW", Object::Int(1000)),
+    ]);
+    let composite = doc.add(Object::Dict(dict(&[
+        (b"Subtype", name(b"Type0")),
+        (b"Encoding", name(b"Identity-V")),
+        (b"DescendantFonts", Object::Array(vec![Object::Dict(cid_font)])),
+        (b"ToUnicode", Object::Ref(to_unicode)),
+    ])));
+    let glyph = doc.add(Object::from(Stream::new(Dict::new(), b"500 0 d0 0 0 m 100 100 l f".to_vec())));
+    let type3 = doc.add(Object::Dict(dict(&[
+        (b"Subtype", name(b"Type3")),
+        (b"FontMatrix", numbers(&[0.001, 0.0, 0.0, 0.001, 0.0, 0.0])),
+        (b"FontBBox", numbers(&[0.0, 0.0, 100.0, 100.0])),
+        (b"CharProcs", Object::Dict(dict(&[(b"a", Object::Ref(glyph))]))),
+        (b"Encoding", Object::Dict(dict(&[(b"Differences", Object::Array(vec![Object::Int(97), name(b"a")]))]))),
+        (b"FirstChar", Object::Int(97)),
+        (b"LastChar", Object::Int(97)),
+        (b"Widths", numbers(&[500.0])),
+    ])));
+    let image = doc.add(Object::from(Stream::new(
+        dict(&[
+            (b"Subtype", name(b"Image")),
+            (b"Width", Object::Int(1)),
+            (b"Height", Object::Int(1)),
+            (b"BitsPerComponent", Object::Int(8)),
+            (b"ColorSpace", name(b"DeviceGray")),
+        ]),
+        vec![128],
+    )));
+    let shading = doc.add(Object::Dict(dict(&[
+        (b"ShadingType", Object::Int(2)),
+        (b"ColorSpace", name(b"DeviceRGB")),
+        (b"Coords", numbers(&[0.0, 0.0, 1.0, 0.0])),
+        (
+            b"Function",
+            Object::Dict(dict(&[
+                (b"FunctionType", Object::Int(2)),
+                (b"Domain", numbers(&[0.0, 1.0])),
+                (b"C0", numbers(&[0.0, 0.0, 0.0])),
+                (b"C1", numbers(&[1.0, 1.0, 1.0])),
+                (b"N", Object::Int(1)),
+            ])),
+        ),
+    ])));
+    let pattern = doc.add(Object::Dict(dict(&[(b"PatternType", Object::Int(2)), (b"Shading", Object::Ref(shading))])));
+    let resources = Ref::new(doc.object_numbers().iter().max().map_or(1, |n| n + 1), 0);
+    let fm = doc.add(Object::from(Stream::new(
+        dict(&[
+            (b"Subtype", name(b"Form")),
+            (b"BBox", numbers(&[0.0, 0.0, 100.0, 100.0])),
+            (b"Matrix", numbers(&[0.5, 0.0, 0.0, 0.5, 10.0, 10.0])),
+            (b"Resources", Object::Ref(resources)),
+            (b"Group", Object::Dict(dict(&[(b"S", name(b"Transparency")), (b"I", Object::Bool(true))]))),
+        ]),
+        form.to_vec(),
+    )));
+    let res = dict(&[
+        (b"Font", Object::Dict(dict(&[(b"F1", Object::Ref(helvetica)), (b"F2", Object::Ref(composite)), (b"F3", Object::Ref(type3))]))),
+        (b"XObject", Object::Dict(dict(&[(b"Fm0", Object::Ref(fm)), (b"Im0", Object::Ref(image))]))),
+        (
+            b"ExtGState",
+            Object::Dict(dict(&[(
+                b"GS0",
+                Object::Dict(dict(&[
+                    (b"Font", Object::Array(vec![Object::Ref(helvetica), Object::Int(12)])),
+                    (b"CA", Object::Real(0.5)),
+                    (b"BM", name(b"Multiply")),
+                    (b"SMask", name(b"None")),
+                    (b"D", Object::Array(vec![numbers(&[2.0, 1.0]), Object::Int(0)])),
+                ])),
+            )])),
+        ),
+        (
+            b"ColorSpace",
+            Object::Dict(dict(&[(
+                b"CS0",
+                Object::Array(vec![name(b"Indexed"), name(b"DeviceRGB"), Object::Int(1), Object::String(vec![0, 0, 0, 255, 255, 255])]),
+            )])),
+        ),
+        (b"Pattern", Object::Dict(dict(&[(b"P0", Object::Ref(pattern))]))),
+        (b"Shading", Object::Dict(dict(&[(b"Sh0", Object::Ref(shading))]))),
+        (
+            b"Properties",
+            Object::Dict(dict(&[(
+                b"MC0",
+                Object::Dict(dict(&[(b"ActualText", Object::String(b"x".to_vec())), (b"MCID", Object::Int(3))])),
+            )])),
+        ),
+    ]);
+    doc.set(resources, Object::Dict(res));
+    let contents = doc.add(Object::from(Stream::new(Dict::new(), page.to_vec())));
+    doc.insert_page(0, dict(&[(b"Contents", Object::Ref(contents)), (b"Resources", Object::Ref(resources))])).expect("a page goes in");
+    (doc, contents, fm)
+}
+
+fn fuzz_content(data: &[u8]) {
+    let Some((&pick, rest)) = data.split_first() else { return };
+    let (page, form) = match rest.windows(2).position(|w| w == [0, 0]) {
+        Some(i) => (&rest[..i], &rest[i + 2..]),
+        None => (rest, &b"BT /F1 9 Tf (form) Tj ET"[..]),
+    };
+    let (doc, contents, fm) = content_page(page, form);
+    let Ok(p) = doc.page(0) else { return };
+    let cache = ResourceCache::default();
+    let lengths: HashMap<u64, usize> = [(cache.id(contents) as u64, page.len()), (cache.id(fm) as u64, form.len())].into_iter().collect();
+    let text = page_text(&doc, &cache, &p);
+    let wants = [Wants::TEXT, Wants::TEXT | Wants::SOURCE, Wants::ALL, Wants::PATHS | Wants::STYLE, Wants::TEXT | Wants::STRUCTURE]
+        [pick as usize % 5];
+    for m in [page_model(&doc, &cache, &p, wants), page_model(&doc, &cache, &p, Wants::ALL)] {
+        if m.text != text.text {
+            assert!(!wants.has(Wants::TEXT), "the text depends on what the sink wants: {:?} / {:?}", m.text, text.text);
+            continue;
+        }
+        let stream_len = |s: u32| {
+            let st = m.sources[s as usize];
+            assert!(matches!(st.kind, SourceKind::Content | SourceKind::Form));
+            lengths[&st.id]
+        };
+        for (i, item) in m.items.iter().enumerate() {
+            let Some(src) = m.item_source(i) else { continue };
+            if src == Default::default() {
+                continue;
+            }
+            let len = stream_len(src.stream);
+            assert!(src.start <= src.end && src.end as usize <= len, "item source {src:?} past its stream ({len})");
+            if item.kind == ItemKind::Text {
+                let run = &m.runs[item.index as usize];
+                for g in run.glyphs.start as usize..run.glyphs.end as usize {
+                    let end = m.glyphs.source_start[g] as usize + m.glyphs.source_len[g] as usize;
+                    assert!(end <= len && m.glyphs.source_start[g] >= src.start, "glyph source past its stream");
+                }
+            }
+        }
+    }
 }
 
 fn open(data: &[u8], password: &str) -> Option<Document> {
@@ -289,5 +467,13 @@ pub fn synth_seeds() -> (Vec<(&'static str, Vec<u8>)>, Vec<Vec<u8>>) {
     let mut crypt = vec![1, 4, 5, 0xFC, 0x0F, 1];
     crypt.extend_from_slice(b"userowner");
     crypt.extend((0..64u8).map(|i| i.wrapping_mul(37)));
-    (vec![("pdf_crypt", crypt)], files)
+    let content: [&[u8]; 4] = [
+        b"\x02q 1 0 0 1 72 720 cm BT /F1 12 Tf (Hello) Tj 0 -14 TD [(W) 120 (orld)] TJ T* (again) ' ET Q",
+        b"\x02/MC0 BDC BT /F2 10 Tf <000100020003> Tj ET EMC /Span <</ActualText (fi)>> BDC BT /F3 8 Tf (aa) Tj ET EMC\x00\x00/Fm0 Do",
+        b"\x03/GS0 gs /CS0 cs 1 sc 0 0 100 100 re W n /P0 scn 0 0 m 50 50 l 10 0 20 30 40 50 c h B* /Sh0 sh /Im0 Do BI /W 2 /H 1 /BPC 8 /CS /G ID \x00\xff EI q /Fm0 Do Q",
+        b"\x00BT /F1 12 Tf (a) Tj ) 1 2 Tj foo BX bar EX /F9 5 Tf (b) Tj q q BMC",
+    ];
+    let mut inputs = vec![("pdf_crypt", crypt)];
+    inputs.extend(content.iter().map(|c| ("pdf_content", c.to_vec())));
+    (inputs, files)
 }

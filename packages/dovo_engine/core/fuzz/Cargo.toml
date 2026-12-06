@@ -18,6 +18,7 @@ dovo_base = { path = "../base" }
 dovo_draw = { path = "../draw" }
 dovo_font = { path = "../font" }
 dovo_image = { path = "../image" }
+dovo_page = { path = "../page" }
 dovo_pdf = { path = "../pdf" }
 libfuzzer-sys = { version = "0.4", optional = true }
 
@@ -490,6 +491,14 @@ bench = false
 [[bin]]
 name = "kernel_vp9_itx"
 path = "fuzz_targets/kernel_vp9_itx.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "pdf_content"
+path = "fuzz_targets/pdf_content.rs"
 required-features = ["libfuzzer-sys"]
 test = false
 doc = false

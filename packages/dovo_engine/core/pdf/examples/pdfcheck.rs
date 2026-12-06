@@ -11,11 +11,19 @@
 //!   pdfcheck time <file> [password]
 //!       Opens the file, walks every page and reads every object: times for each step (on a
 //!       thread with a 512 KB stack, as an iPhone app's secondary threads have).
-//!   pdfcheck bench <open|first|walk|all|save> <file> [password]
+//!   pdfcheck bench <open|first|walk|all|save|text> <file> [password]
 //!       One stage, timed, for comparing with other readers process by process (peak memory
 //!       from `/usr/bin/time -l`): `open` opens the file (memory-mapped, as the platform layer
 //!       passes it), `first` also reads the first page's boxes; `walk` every page's; `all` also reads every
-//!       object; `save` walks and writes the whole document anew. Prints `stage file ms pages`.
+//!       object; `save` walks and writes the whole document anew; `text` reads every page's
+//!       text. Prints `stage file ms pages`.
+//!   pdfcheck text <dir> <passwords.tsv|-> <out-dir> [skip-dir-name]
+//!       Every PDF under <dir> (but folders named skip-dir-name): every page's text, as the
+//!       page's glyphs in paint order. Writes <out-dir>/ours/<n>.txt (pages separated by a form
+//!       feed), <out-dir>/ours/<n>.nofig.txt (the same without text in marked content tagged
+//!       Figure, which PDFKit leaves out), <out-dir>/ours-text.tsv (`n, status, pages, ms, glyphs, how counts, problems`,
+//!       ms for opening and reading every page's text) and <out-dir>/oracle-in.tsv
+//!       (`n, file, password`, the PDFKit oracle's `text` input).
 //!   pdfcheck compare <ours.tsv> <pdfkit.tsv>
 //!       Page counts, boxes (to 0.01 pt) and rotation against the oracle's; a written file is
 //!       compared with what we read from its original (the incremental one has page 1 turned
@@ -28,16 +36,22 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
+use dovo_page::model::{Problem, SourceStream};
+use dovo_page::sink::{GroupEdge, MarkedEdge, TextRunRef};
+use dovo_page::{How, Sink, TextSink, Wants};
+use dovo_pdf::content::{ResourceCache, page_text, read_page};
 use dovo_pdf::crypt::Permissions;
 use dovo_pdf::{Document, Encryption, Error, Object, Ref, WriteOptions};
 
-fn pdfs(dir: &Path, out: &mut Vec<PathBuf>) {
+fn pdfs(dir: &Path, skip: &str, out: &mut Vec<PathBuf>) {
     let Ok(rd) = std::fs::read_dir(dir) else { return };
     let mut entries: Vec<PathBuf> = rd.filter_map(|e| e.ok().map(|e| e.path())).collect();
     entries.sort();
     for p in entries {
         if p.is_dir() {
-            pdfs(&p, out);
+            if p.file_name().is_none_or(|n| n != skip) {
+                pdfs(&p, skip, out);
+            }
         } else if p.extension().is_some_and(|e| e.eq_ignore_ascii_case("pdf")) {
             out.push(p);
         }
@@ -347,7 +361,7 @@ fn passwords(path: &str) -> HashMap<(u64, u64), String> {
 
 fn scan(dir: &str, pw_file: &str, out_dir: &str, keep: bool) {
     let mut files = Vec::new();
-    pdfs(Path::new(dir), &mut files);
+    pdfs(Path::new(dir), "", &mut files);
     let pws = passwords(pw_file);
     let out_dir = PathBuf::from(out_dir);
     std::fs::create_dir_all(out_dir.join("files")).unwrap();
@@ -462,6 +476,12 @@ fn bench(stage: &str, file: &str, password: &str) {
         if stage == "save" {
             std::hint::black_box(doc.save_full(&WriteOptions::default()).unwrap());
         }
+        if stage == "text" {
+            let cache = ResourceCache::default();
+            for p in doc.pages().unwrap() {
+                std::hint::black_box(page_text(&doc, &cache, &p).text.len());
+            }
+        }
     }
     let ms = t.elapsed().as_secs_f64() * 1e3;
     // The page count only where the stage walked the tree anyway (peak memory is the stage's).
@@ -563,6 +583,115 @@ fn compare(ours: &str, theirs: &str) {
     }
 }
 
+/// A page's text without what marked content tagged Figure holds.
+struct NoFigures {
+    inner: TextSink,
+    open: Vec<bool>,
+}
+
+impl Sink for NoFigures {
+    fn wants(&self) -> Wants {
+        Wants::TEXT | Wants::STRUCTURE
+    }
+
+    fn stream(&mut self, s: SourceStream) -> u32 {
+        self.inner.stream(s)
+    }
+
+    fn text(&mut self, run: &TextRunRef<'_>) {
+        if !self.open.contains(&true) {
+            self.inner.text(run);
+        }
+    }
+
+    fn group(&mut self, edge: GroupEdge<'_>) {
+        self.inner.group(edge);
+    }
+
+    fn marked(&mut self, edge: MarkedEdge<'_>) {
+        match edge {
+            MarkedEdge::Begin { tag, .. } => self.open.push(tag == b"Figure"),
+            MarkedEdge::End => {
+                self.open.pop();
+            }
+        }
+    }
+
+    fn problem(&mut self, _: Problem) {}
+}
+
+/// One file's text: the status line, the pages' text, the pages' text without figures, and the
+/// text replacement text (ActualText) gave on each page.
+fn file_text(path: &Path, password: &str) -> [String; 4] {
+    let t = Instant::now();
+    let failed = |e: String| [e, String::new(), String::new(), String::new()];
+    let doc = match Document::open(std::fs::read(path).unwrap_or_default(), password) {
+        Ok(d) => d,
+        Err(e) => return failed(format!("open-error {e}")),
+    };
+    let pages = match doc.pages() {
+        Ok(p) => p,
+        Err(e) => return failed(format!("pages-error {e}")),
+    };
+    let cache = ResourceCache::default();
+    let texts: Vec<_> = pages.iter().map(|p| page_text(&doc, &cache, p)).collect();
+    let ms = t.elapsed().as_secs_f64() * 1e3;
+    let (mut out, mut alt, mut glyphs, mut problems) = (Vec::new(), Vec::new(), 0, 0);
+    let mut how: HashMap<String, usize> = HashMap::new();
+    for t in &texts {
+        out.push(t.text.as_str());
+        alt.push(t.glyphs.iter().filter(|g| g.how == How::ActualText).map(|g| t.glyph_text(g)).collect::<String>());
+        glyphs += t.glyphs.len();
+        problems += t.problems.len();
+        for g in &t.glyphs {
+            *how.entry(format!("{:?}", g.how)).or_default() += 1;
+        }
+    }
+    let mut how: Vec<String> = how.into_iter().map(|(k, v)| format!("{k}={v}")).collect();
+    how.sort();
+    let mut no_figures = Vec::new();
+    for p in &pages {
+        let c = p.crop_box;
+        let mut sink = NoFigures { inner: TextSink::visible_in([c.x0, c.y0, c.x1, c.y1].map(|v| v as f32)), open: Vec::new() };
+        read_page(&doc, &cache, p, &mut sink);
+        no_figures.push(sink.inner.finish().text);
+    }
+    [format!("ok\t{}\t{ms:.2}\t{glyphs}\t{}\t{problems}", pages.len(), how.join(",")), out.join("\x0c"), no_figures.join("\x0c"), alt.join("\x0c")]
+}
+
+fn text(dir: &str, pw_file: &str, out_dir: &str, skip: &str) {
+    let mut files = Vec::new();
+    pdfs(Path::new(dir), skip, &mut files);
+    let pws = passwords(pw_file);
+    let out_dir = PathBuf::from(out_dir);
+    std::fs::create_dir_all(out_dir.join("ours")).unwrap();
+    let mut tsv = std::fs::File::create(out_dir.join("ours-text.tsv")).unwrap();
+    let mut oracle_in = std::fs::File::create(out_dir.join("oracle-in.tsv")).unwrap();
+    for (i, f) in files.iter().enumerate() {
+        let pw = file_id(f).and_then(|id| pws.get(&id).cloned()).unwrap_or_default();
+        writeln!(oracle_in, "{i}\t{}\t{pw}", f.display()).unwrap();
+        let (tx, rx) = mpsc::channel();
+        let f2 = f.clone();
+        // On a thread with the stack an iPhone app's secondary threads get (512 KB).
+        std::thread::Builder::new()
+            .stack_size(512 << 10)
+            .spawn(move || {
+                let _ = tx.send(catch_unwind(AssertUnwindSafe(|| file_text(&f2, &pw))));
+            })
+            .unwrap();
+        let [status, body, no_figures, alt] = match rx.recv_timeout(Duration::from_secs(120)) {
+            Ok(Ok(r)) => r,
+            Ok(Err(_)) => ["PANIC".to_string(), String::new(), String::new(), String::new()],
+            Err(_) => ["TIMEOUT".to_string(), String::new(), String::new(), String::new()],
+        };
+        std::fs::write(out_dir.join("ours").join(format!("{i}.txt")), body).unwrap();
+        std::fs::write(out_dir.join("ours").join(format!("{i}.nofig.txt")), no_figures).unwrap();
+        std::fs::write(out_dir.join("ours").join(format!("{i}.alt.txt")), alt).unwrap();
+        writeln!(tsv, "{i}\t{status}").unwrap();
+    }
+    println!("{} files", files.len());
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     match args.get(1).map(String::as_str) {
@@ -574,8 +703,9 @@ fn main() {
         }
         Some("bench") if args.len() >= 4 => bench(&args[2], &args[3], args.get(4).map_or("", String::as_str)),
         Some("compare") if args.len() >= 4 => compare(&args[2], &args[3]),
+        Some("text") if args.len() >= 5 => text(&args[2], &args[3], &args[4], args.get(5).map_or("", String::as_str)),
         _ => eprintln!(
-            "usage: pdfcheck scan <dir> <passwords.tsv|-> <out-dir> [--keep] | time <file> [password] | bench <open|first|walk|all|save> <file> [password] | compare <ours.tsv> <oracle.tsv>"
+            "usage: pdfcheck scan <dir> <passwords.tsv|-> <out-dir> [--keep] | time <file> [password] | bench <open|first|walk|all|save|text> <file> [password] | compare <ours.tsv> <oracle.tsv> | text <dir> <passwords.tsv|-> <out-dir> [skip-dir-name]"
         ),
     }
 }

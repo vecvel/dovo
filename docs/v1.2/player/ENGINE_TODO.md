@@ -867,6 +867,10 @@ packages/dovo_engine/core/
 │           and embed; the catalog and the matcher (P1 read, P3 subset/embed, P6 shaping)
 ├─ layout/  lines and paragraphs from positioned glyphs (reading order), and line breaking and
 │           bidi for new text (P1 reading order, P6 breaking)
+├─ page/    the page model, format-neutral: a flat arena of a page's items (text runs and
+│           glyphs, paths, images, shadings, clips, placed forms) with their source byte ranges;
+│           the sink every interpreter feeds, the model builder and the text sink
+│           (docs/v1.2/player/PAGE_MODEL.md; phase A done 2026-12-06, see Progress)
 ├─ pdf/     objects, cross-reference (tables, streams, repair), filters (Flate, LZW, ASCII85,
 │           RunLength; DCT, JPX, JBIG2, CCITT through `image`), encryption (RC4, AES-128/256),
 │           content interpreter, text extraction, annotations, forms, writer (incremental and

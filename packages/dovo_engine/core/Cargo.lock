@@ -63,10 +63,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "dovo_page"
+version = "1.2.0"
+dependencies = [
+ "dovo_draw",
+]
+
+[[package]]
 name = "dovo_pdf"
 version = "1.2.0"
 dependencies = [
  "dovo_base",
+ "dovo_draw",
+ "dovo_font",
+ "dovo_image",
+ "dovo_page",
 ]
 
 [[package]]

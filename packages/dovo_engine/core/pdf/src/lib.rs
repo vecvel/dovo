@@ -4,10 +4,14 @@
 //! an edit overlay, page-tree operations, and the incremental and full writers. Every PDF tool
 //! and the PDF editor sit on it.
 
+pub mod cmap;
+pub mod colour;
+pub mod content;
 pub mod crypt;
 pub mod document;
 pub mod error;
 pub mod filter;
+pub mod function;
 pub mod import;
 pub mod info;
 pub mod lexer;

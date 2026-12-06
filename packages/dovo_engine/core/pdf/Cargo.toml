@@ -8,3 +8,7 @@ license = "LicenseRef-Proprietary"
 
 [dependencies]
 dovo_base = { path = "../base" }
+dovo_draw = { path = "../draw" }
+dovo_font = { path = "../font" }
+dovo_image = { path = "../image" }
+dovo_page = { path = "../page" }

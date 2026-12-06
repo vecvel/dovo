@@ -155,6 +155,9 @@ pub struct Document {
     pub(crate) limits: Limits,
 }
 
+/// The error for a table entry that points at an object numbered otherwise.
+const RENUMBERED: Error = Error::Malformed("cross-reference entry points at another object");
+
 impl Document {
     /// Opens `data`, decrypting with `password` (tried as user, then owner) when it is
     /// encrypted; the empty password opens most encrypted files that only restrict
@@ -188,7 +191,21 @@ impl Document {
                 Object::Dict(d) => (Some(d.clone()), None),
                 _ => (None, None),
             };
-            let dict = dict.ok_or(Error::Malformed("/Encrypt"))?;
+            let mut dict = dict.ok_or(Error::Malformed("/Encrypt"))?;
+            // The crypt filters may be indirect: the dictionary of them, and each filter.
+            let direct = |o: &Object| match o {
+                Object::Ref(r) => source.load(r.num, 0).ok().map(|o| (*o).clone()),
+                o => Some(o.clone()),
+            };
+            if let Some(Object::Dict(mut cf)) = dict.get(b"CF").and_then(direct) {
+                let filters: Vec<_> = cf.iter().map(|(k, v)| (k.clone(), direct(v))).collect();
+                for (k, v) in filters {
+                    if let Some(v) = v {
+                        cf.set(k, v);
+                    }
+                }
+                dict.set(b"CF", Object::Dict(cf));
+            }
             let id0 = trailer.get_array(b"ID").and_then(|a| a.first()).and_then(Object::as_string).unwrap_or(b"");
             source.security = Some(Security::open(&dict, id0, password)?);
             source.encrypt_ref = r;
@@ -471,14 +488,16 @@ impl Source {
         if depth > MAX_LOAD_DEPTH {
             return Err(Error::Limit("references chained too deep"));
         }
-        let o = match self.load_uncached(num, depth) {
+        let o = match self.load_uncached(num, depth, true) {
             Ok(o) => o,
             Err(e) => {
-                // The table may be wrong: rebuild it once by scanning, then try again.
-                if !self.repair_late() {
+                // The table may be wrong: rebuild it once by scanning, then try again. Where the
+                // scan finds no object of this number either, the table's entry stands, and the
+                // object it points at is taken though it is numbered otherwise.
+                if !self.repair_late() && e != RENUMBERED {
                     return Err(e);
                 }
-                self.load_uncached(num, depth)?
+                self.load_uncached(num, depth, false)?
             }
         };
         let o = Arc::new(o);
@@ -486,18 +505,18 @@ impl Source {
         Ok(o)
     }
 
-    fn load_uncached(&self, num: u32, depth: usize) -> Result<Object> {
+    fn load_uncached(&self, num: u32, depth: usize, strict: bool) -> Result<Object> {
         let entry = self.xref().entries.get(num).copied();
         match entry {
             // An older section that couldn't be read may have held it: scan for it, once.
-            None if self.xref().incomplete && self.repair_late() => self.load_uncached(num, depth),
+            None if self.xref().incomplete && self.repair_late() => self.load_uncached(num, depth, strict),
             None | Some(Entry::Free { .. }) => Ok(Object::Null),
             Some(Entry::InFile { offset, .. }) => {
                 let offset = usize::try_from(offset).map_err(|_| Error::Malformed("offset"))?;
                 let mut length_of = |r: Ref| if r.num == num { None } else { self.load(r.num, depth + 1).ok().and_then(|o| o.as_int()) };
                 let ind = parser::indirect(&self.data, offset, &mut length_of)?;
-                if ind.id.num != num {
-                    return Err(Error::Malformed("cross-reference entry points at another object"));
+                if ind.id.num != num && strict {
+                    return Err(RENUMBERED);
                 }
                 if ind.end >= self.content_end || ind.length_repaired {
                     self.to_carry.lock().unwrap().insert(num);
@@ -565,9 +584,11 @@ impl Source {
             match e {
                 Entry::InStream { .. } => fresh.entries.insert_if_absent(num, e),
                 Entry::InFile { offset, .. } => {
-                    let holds = matches!(fresh.entries.get(num), Some(&Entry::InFile { offset: o, .. }) if o == offset)
-                        || usize::try_from(offset)
-                            .is_ok_and(|o| parser::indirect(&self.data, o, &mut |_| None).is_ok_and(|i| i.id.num == num));
+                    let found = fresh.entries.get(num);
+                    let holds = matches!(found, Some(&Entry::InFile { offset: o, .. }) if o == offset)
+                        || usize::try_from(offset).is_ok_and(|o| {
+                            parser::indirect(&self.data, o, &mut |_| None).is_ok_and(|i| i.id.num == num || found.is_none())
+                        });
                     if holds {
                         fresh.entries.insert(num, e);
                     }

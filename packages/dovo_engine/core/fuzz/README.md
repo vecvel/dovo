@@ -98,6 +98,11 @@ engine (`../draw`), the font readers, shaper, subsetter and catalog (`../font`),
   must be its prefix and it must reopen) and a full save with the options the byte picks (object
   and cross-reference streams, compression, AES-256), which must reopen without repair and show
   the same pages.
+- `pdf_content`: a wants byte, then a page's content stream and a form's (cut at two zero
+  bytes), on a page with a font of every kind, the form (which may call itself), an image, a
+  graphics state, colour spaces, a pattern, a shading and marked-content properties. Read as text,
+  as a model with what the byte picks and as the whole model: the text must not change, and every
+  item's and glyph's source must lie inside its stream.
 - `kernel_*`: the C SIMD kernels (`../../kernels/av`, `../../kernels/image` for `jpeg`,
   `../../kernels/draw` for `compose` and `canvas`, and `../../kernels/base` for `crc32`), one target per family: `transform` (MPEG IDCT, VC-1, WMV and X8 transforms, residual writers),
   `edge_filter` (VC-1 overlap and deblocking, WMV and X8 loop filters), `mc` (VC-1, MPEG-4, MPEG-1/2
