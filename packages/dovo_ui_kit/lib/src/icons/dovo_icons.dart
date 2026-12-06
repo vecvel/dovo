@@ -2520,8 +2520,7 @@ abstract final class DovoIcons {
       DovoIconPath.stroke('M5 2.5h6.5A2.5 2.5 0 0 1 14 5v6.5A2.5 2.5 0 0 1 11.5 14H5a2.5 2.5 0 0 1 -2.5 -2.5V5A2.5 2.5 0 0 1 5 2.5z'),
       DovoIconPath.stroke('M6.9 6.33H5.69a1.27 1.27 0 0 0 -1.27 1.27v1.32A1.27 1.27 0 0 0 5.69 10.18h1.21v-1.76H6.02M8.5 6.33v3.85M10.1 10.18v-3.85h1.98M10.1 8.25h1.65', width: 1.2),
       DovoIconPath.stroke('M17 10h1.5a3 3 0 0 1 3 3v5.5a3 3 0 0 1 -3 3H13a3 3 0 0 1 -3 -3V17'),
-      DovoIconPath.stroke('M10 18.4l1.9 -1.9a1.1 1.1 0 0 1 1.6 0l5 5'),
-      DovoIconPath.fill('M17.1 14a1.1 1.1 0 1 0 2.2 0a1.1 1.1 0 1 0 -2.2 0z'),
+      DovoIconPath.stroke('M14 14l4 4M18 14.6V18h-3.4'),
     ]),
     0xE50B: DovoIconDrawing('wallpaper', [
       DovoIconPath.stroke('M8.5 2.5h7a2.5 2.5 0 0 1 2.5 2.5v14a2.5 2.5 0 0 1 -2.5 2.5h-7a2.5 2.5 0 0 1 -2.5 -2.5v-14a2.5 2.5 0 0 1 2.5 -2.5z'),
