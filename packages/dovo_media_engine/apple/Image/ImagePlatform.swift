@@ -1,15 +1,15 @@
 // What the image engine (the core's dovo_img_* interface) leaves to the system: HEIC read and
-// written through ImageIO (the hardware HEVC codec), subject masks from Vision, and text laid out
-// by Core Text into outlines. install() hands the core a table of C functions, so the Dart layer
-// keeps one binding (the core's) and these stay referenced in a release build.
+// written through ImageIO (the hardware HEVC codec), subject masks (ImageSubjects.swift), and
+// text laid out by Core Text into outlines. install() hands the core a table of C functions, so the
+// Dart layer keeps one binding (the core's) and these stay referenced in a release build.
 
 import Accelerate
 import CoreGraphics
 import CoreText
+import CoreVideo
 import DovoCore
 import Foundation
 import ImageIO
-import Vision
 
 public enum ImagePlatform {
   /// Registers the platform's functions with the core (once per process is enough; later calls
@@ -23,11 +23,15 @@ public enum ImagePlatform {
         ImagePlatform.encodeHeic(picture, icc, iccLen, carrier, carrierLen, quality, out)
       },
       subject_matte: { picture, out in
-        ImagePlatform.subjectMatte(picture, out)
+        ImageSubjects.matte(picture, out)
       },
       text_path: { text, textLen, font, fontLen, size, maxWidth, align, out in
         ImagePlatform.textPath(text, textLen, font, fontLen, size, maxWidth, align, out)
+      },
+      subject_instances: { picture, out in
+        ImageSubjects.things(picture, out)
       })
+    if !ImageSubjects.findsThings { table.subject_instances = nil }
     dovo_img_set_platform(&table)
   }
 
@@ -98,42 +102,6 @@ public enum ImagePlatform {
     }
     guard CGImageDestinationFinalize(destination) else { return 1 }
     out.pointee = ImageBridge.buffer(file as Data)
-    return 0
-  }
-
-  // MARK: - Subjects
-
-  static func subjectMatte(_ picture: UnsafePointer<DovoImgPixels>?, _ out: UnsafeMutablePointer<DovoImgPixels>?) -> Int32 {
-    guard let picture, let out, let image = ImageBridge.image(of: picture.pointee, in: nil) else { return 1 }
-    let (width, height) = (Int(picture.pointee.width), Int(picture.pointee.height))
-    let handler = VNImageRequestHandler(cgImage: image, orientation: .up)
-    let matte = dovo_img_pixels_new(UInt32(width), UInt32(height), 1)
-    guard let target = matte.ptr else { return 1 }
-    // Nothing found leaves the matte empty (no subject); Vision failing (the simulator has no
-    // Neural Engine for it) is a failure.
-    do {
-      if #available(iOS 17.0, *) {
-        // Every foreground instance: people, animals and objects.
-        let request = VNGenerateForegroundInstanceMaskRequest()
-        try handler.perform([request])
-        if let result = request.results?.first {
-          let mask = try result.generateScaledMaskForImage(forInstances: result.allInstances, from: handler)
-          guard ImageBridge.copyMatte(mask, into: target, width: width, height: height) else { throw CocoaError(.coderInvalidValue) }
-        }
-      } else {
-        let request = VNGeneratePersonSegmentationRequest()
-        request.qualityLevel = .accurate
-        request.outputPixelFormat = kCVPixelFormatType_OneComponent8
-        try handler.perform([request])
-        if let mask = request.results?.first?.pixelBuffer {
-          guard ImageBridge.copyMatte(mask, into: target, width: width, height: height) else { throw CocoaError(.coderInvalidValue) }
-        }
-      }
-    } catch {
-      dovo_img_pixels_free(matte)
-      return 1
-    }
-    out.pointee = matte
     return 0
   }
 

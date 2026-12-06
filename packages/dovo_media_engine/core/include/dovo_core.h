@@ -507,6 +507,10 @@ typedef struct DovoImgPlatform {
   /// path (count u32, then the commands).
   int32_t (*text_path)(const uint8_t *text, size_t text_len, const uint8_t *font, size_t font_len,
                        double size, double max_width, int32_t align, DovoBuffer *out);
+  /// The RGBA picture's subject as gray mattes stacked top to bottom, each the picture's size:
+  /// all of it first, then each thing found in front (a person, an animal, an object) on its own;
+  /// the first alone when nothing is found.
+  int32_t (*subject_instances)(const DovoImgPixels *picture, DovoImgPixels *out);
 } DovoImgPlatform;
 
 /// Sets the platform's table (copied); NULL removes it.
@@ -516,6 +520,7 @@ void dovo_img_set_platform(const DovoImgPlatform *table);
 #define DOVO_IMG_FEATURE_HEIC 2
 #define DOVO_IMG_FEATURE_SUBJECT 4
 #define DOVO_IMG_FEATURE_TEXT 8
+#define DOVO_IMG_FEATURE_INSTANCES 16
 
 /// What the platform does: DOVO_IMG_FEATURE_* bits.
 uint32_t dovo_img_features(void);
@@ -562,6 +567,11 @@ int32_t dovo_img_job_error(const DovoImgJob *job, char *out, size_t cap);
 int32_t dovo_img_preview(const DovoImgJob *job, const uint8_t *recipe, size_t recipe_len,
                          const DovoImgSource *const *sources, size_t count, uint64_t max_pixels,
                          DovoImgPixels *out);
+/// The subject of an 8-bit RGBA picture as gray mattes stacked in `out`, each the picture's size,
+/// `out.frames` of them: all of it first, then each thing found in front on its own
+/// (DOVO_IMG_FEATURE_INSTANCES): the result code.
+int32_t dovo_img_subject_instances(const DovoImgJob *job, const DovoImgPixels *picture,
+                                   DovoImgPixels *out);
 /// Frames `first ..` (at most `count`) of an animated GIF, PNG or WebP, each fitted into
 /// `max_pixels` (0: full size), as RGBA stacked in `out`, and their delays in `delays_ms`
 /// (`count` entries; NULL: not wanted).

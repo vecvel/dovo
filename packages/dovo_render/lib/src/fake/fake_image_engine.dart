@@ -12,7 +12,7 @@ import '../image/image_engine.dart';
 /// The fake image engine.
 final class FakeImageEngine implements ImageEngine {
   /// Every feature by default.
-  FakeImageEngine({this.features = const ImageFeatures(readHeif: true, writeHeic: true, subject: true, text: true)});
+  FakeImageEngine({this.features = const ImageFeatures(readHeif: true, writeHeic: true, subject: true, text: true, things: true)});
 
   @override
   final ImageFeatures features;
@@ -20,7 +20,11 @@ final class FakeImageEngine implements ImageEngine {
   /// What [open] says about a path (a 4000 x 3000 JPEG when it isn't listed).
   final Map<String, ImageFileInfo> infos = {};
 
-  /// Every call by name: open, openBytes, close, preview, frames, save, encode, setCacheLimit.
+  /// What [subjectThings] finds in a picture (null: the left half as the subject and its one thing).
+  List<ImagePixels> Function(ImagePixels picture)? things;
+
+  /// Every call by name: open, openBytes, close, preview, frames, save, encode, subjectThings,
+  /// setCacheLimit.
   final List<String> calls = [];
 
   /// A failure thrown once by the next call of that name.
@@ -99,6 +103,19 @@ final class FakeImageEngine implements ImageEngine {
     _call('encode');
     _run(chain, inputs, null, task);
     return Uint8List.fromList('FAKE'.codeUnits);
+  }
+
+  @override
+  Future<List<ImagePixels>> subjectThings(ImagePixels picture, {ImageTask? task}) async {
+    _call('subjectThings');
+    final make = things;
+    if (make != null) return make(picture);
+    final (w, h) = (picture.width, picture.height);
+    final half = Uint8List(w * h);
+    for (var i = 0; i < half.length; i++) {
+      if (i % w < w ~/ 2) half[i] = 255;
+    }
+    return [ImagePixels(w, h, 1, half), ImagePixels(w, h, 1, Uint8List.fromList(half))];
   }
 
   @override

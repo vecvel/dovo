@@ -65,7 +65,8 @@ Future<void> showWifiShareSheet(BuildContext context, WidgetRef ref, MediaRef me
   final current = ref.read(wifiShareProvider);
   if (!current.active || current.media?.pathOrUri != media.pathOrUri) {
     final started = await ref.read(wifiShareProvider.notifier).start(media);
-    if (!context.mounted) return;
+    // Null: stopped, or another start took over (it opens the sheet).
+    if (started == null || !context.mounted) return;
     if (!started) return _noNetwork(context);
   }
   await openActiveWifiShareSheet(context);
@@ -93,7 +94,7 @@ Future<void> shareOnWifi(BuildContext context, WidgetRef ref, List<MediaItem> it
         scratch: resolved.scratch,
         sourceKeys: keys,
       );
-  if (!context.mounted) return;
+  if (started == null || !context.mounted) return;
   if (!started) return _noNetwork(context);
   if (resolved.skipped > 0) {
     final n = resolved.skipped;

@@ -104,6 +104,25 @@ impl DovoImgPixels {
     }
 }
 
+impl DovoImgPixels {
+    /// Takes back gray mattes the platform stacked into one picture (made by
+    /// dovo_img_pixels_new): as `frames` pictures of `width` x `height`, when they are that.
+    ///
+    /// # Safety
+    /// `self` must come from dovo_img_pixels_new (or be empty) and is consumed.
+    unsafe fn take_stack(self, width: usize, height: usize) -> Option<DovoImgPixels> {
+        if self.ptr.is_null() || self.cap == 0 || self.len > self.cap {
+            return None;
+        }
+        let v = unsafe { Vec::from_raw_parts(self.ptr, self.len, self.cap) };
+        let (w, total) = (self.width as usize, self.height as usize);
+        if self.channels != 1 || self.frames != 1 || w != width || total == 0 || total % height != 0 || v.len() != w.checked_mul(total)? {
+            return None;
+        }
+        Some(DovoImgPixels::from_vec(v, width, height, 1, total / height))
+    }
+}
+
 /// 8-bit gray or RGBA copies of pictures, stacked.
 /// One 8-bit picture handed over without a copy when its rows are tightly packed.
 fn hand_over(p: Picture) -> Result<DovoImgPixels, Error> {
@@ -206,6 +225,10 @@ pub struct DovoImgPlatform {
     /// `max_width` (0: only at line breaks), aligned 0 start, 1 centre, 2 end; written as a
     /// recipe path (count u32, then the commands).
     pub text_path: Option<unsafe extern "C" fn(text: *const u8, text_len: usize, font: *const u8, font_len: usize, size: f64, max_width: f64, align: i32, out: *mut DovoBuffer) -> i32>,
+    /// The RGBA picture's subject as gray mattes stacked top to bottom, each the picture's size:
+    /// all of it first, then each thing found in front (a person, an animal, an object) on its
+    /// own; the first alone when nothing is found.
+    pub subject_instances: Option<unsafe extern "C" fn(picture: *const DovoImgPixels, out: *mut DovoImgPixels) -> i32>,
 }
 
 static TABLE: Mutex<Option<DovoImgPlatform>> = Mutex::new(None);
@@ -227,6 +250,7 @@ pub const FEATURE_DECODE: u32 = 1;
 pub const FEATURE_HEIC: u32 = 2;
 pub const FEATURE_SUBJECT: u32 = 4;
 pub const FEATURE_TEXT: u32 = 8;
+pub const FEATURE_INSTANCES: u32 = 16;
 
 /// What the platform does: DOVO_IMG_FEATURE_* bits.
 #[unsafe(no_mangle)]
@@ -237,6 +261,7 @@ pub extern "C" fn dovo_img_features() -> u32 {
                 | (t.encode_heic.is_some() as u32 * FEATURE_HEIC)
                 | (t.subject_matte.is_some() as u32 * FEATURE_SUBJECT)
                 | (t.text_path.is_some() as u32 * FEATURE_TEXT)
+                | (t.subject_instances.is_some() as u32 * FEATURE_INSTANCES)
         })
     })
 }
@@ -750,6 +775,40 @@ pub unsafe extern "C" fn dovo_img_preview(
     })
 }
 
+/// The subject of an 8-bit RGBA `picture` (straight alpha, as a preview hands it out) as gray
+/// mattes stacked top to bottom in `out` (release with dovo_img_pixels_free), each the picture's
+/// size, `out.frames` of them: all of the subject first, then each thing found in front on its own
+/// (DOVO_IMG_FEATURE_INSTANCES). A tap picks a thing by its matte; the result code (see
+/// dovo_img_job_error).
+///
+/// # Safety
+/// `job` valid; `picture` NULL or valid, its `len` bytes readable; `out` writable.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dovo_img_subject_instances(job: *const DovoImgJob, picture: *const DovoImgPixels, out: *mut DovoImgPixels) -> i32 {
+    unsafe { put(out, DovoImgPixels::EMPTY) };
+    work(job, |_| {
+        if out.is_null() {
+            return fail(ARGUMENT, "out");
+        }
+        let Some(p) = (unsafe { picture.as_ref() }) else { return fail(ARGUMENT, "picture") };
+        let (w, h) = (p.width as usize, p.height as usize);
+        if p.ptr.is_null() || p.channels != 4 || p.frames != 1 || w == 0 || h == 0 || w.checked_mul(h).and_then(|n| n.checked_mul(4)) != Some(p.len) {
+            return fail(ARGUMENT, "picture");
+        }
+        let Some(f) = lock(&TABLE).and_then(|t| t.subject_instances) else { return fail(UNSUPPORTED, "not supported: finding things in front") };
+        let mut made = DovoImgPixels::EMPTY;
+        let r = unsafe { f(p, &mut made) };
+        let mattes = unsafe { made.take_stack(w, h) };
+        match (r, mattes) {
+            (0, Some(m)) => {
+                unsafe { put(out, m) };
+                Ok(())
+            }
+            _ => fail(PLATFORM, "the system failed: finding things in front"),
+        }
+    })
+}
+
 /// Frames `first ..` (at most `count`) of an animated GIF, PNG or WebP, each fitted into
 /// `max_pixels` (0: full size), as RGBA stacked top to bottom in `out` (release with
 /// dovo_img_pixels_free), and their delays in `delays_ms` (`count` entries; NULL: not wanted).
@@ -884,6 +943,7 @@ keep!(
     dovo_img_preview,
     dovo_img_frames,
     dovo_img_run,
+    dovo_img_subject_instances,
     dovo_img_run_to_buffer,
     dovo_buffer_free,
 );

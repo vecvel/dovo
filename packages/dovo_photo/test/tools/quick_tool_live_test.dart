@@ -3,9 +3,13 @@
 // scene a preview chain draws in Flutter (the photo's part and place match the export's), a drag
 // or a slider drawn live with no engine call and rendered once when it ends (none when nothing
 // changed, a double-tap gliding the same way), the saved file matching the last preview, and a
-// colour row's eyedropper picking from the preview.
+// colour row's eyedropper picking from the preview, and a tool's layer kept while the live layer
+// comes and goes (its gesture goes on).
 
+import 'dart:async';
+import 'dart:math' as math;
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:dovo_photo/tools.dart';
 import 'package:dovo_render/image.dart';
@@ -92,6 +96,29 @@ void main() {
         2 / 640,
         reason: 'the live layer draws the part the file gets',
       );
+    });
+
+    test('a photo zoomed in on a screen is resampled, not blurred; one made small and grown back is resized as the engine does', () {
+      const copy = ImageFileInfo(format: 'png', width: 1311, height: 603);
+      final zoomed = deviceFrameChain(copy, const DeviceFrameSettings(device: DeviceKind.iphone, turn: DeviceTurn.upright), const QuickOutputSettings(),
+          framing: const QuickFraming(zoom: 3));
+      final image = QuickLiveScene.of(zoomed, const [Size(1311, 603)])!.steps.whereType<QuickLiveImage>().single;
+      expect(image.dst.width / image.src.width, greaterThan(2), reason: 'grown more than twice');
+      expect(image.resizes, isEmpty, reason: 'a blur would fade the edges and let the white stencil show at the screen’s sides');
+
+      final shrunk = ImageChain.canvas(400, 400, ops: const [
+        ImageLayer(0, ops: [ImageResize(40, 40, filter: ImageResizeFilter.area), ImageCrop(2, 3, 30, 30), ImageResize(400, 400)]),
+      ]);
+      final blurred = QuickLiveScene.of(shrunk, const [Size(400, 400)])!.steps.whereType<QuickLiveImage>().single;
+      expect(blurred.resizes, const [
+        QuickLiveResize(Rect.fromLTWH(0, 0, 400, 400), 40, 40, ImageResizeFilter.area),
+        QuickLiveResize(Rect.fromLTWH(2, 3, 30, 30), 400, 400, ImageResizeFilter.lanczos3),
+      ]);
+      expect((blurred.src, blurred.dst), (const Rect.fromLTWH(0, 0, 400, 400), const Rect.fromLTWH(0, 0, 400, 400)));
+      final linear = ImageChain.canvas(400, 400, ops: const [
+        ImageLayer(0, ops: [ImageResize(40, 40), ImageResize(400, 400, linearLight: true)]),
+      ]);
+      expect(QuickLiveScene.of(linear, const [Size(400, 400)]), isNull, reason: 'resizes in light are the engine’s alone');
     });
 
     test('each device and turn has a live scene', () {
@@ -197,6 +224,133 @@ void main() {
     });
   });
 
+  group('a blur drawn live is the engine’s', () {
+    // A wallpaper of a dark photo with thin bright lines: the photo blurred behind (made small,
+    // cut, grown back), the photo on it, the whole picture blurred. A Gaussian in place of the
+    // engine's resizes left the lines about a fifth brighter live than rendered.
+    const w = 150, h = 96;
+    final photo = _lines(64, 40);
+    ImageChain wallpaper(int px, int py) => ImageChain.canvas(w, h, alpha: false, ops: [
+          const ImageLayer(0, ops: [
+            ImageOrient.upright(),
+            ImageResize(37, 24, filter: ImageResizeFilter.area),
+            ImageCrop(0, 0, 37, 24),
+            ImageResize(w, h, filter: ImageResizeFilter.mitchell),
+          ]),
+          ImageLayer(0, x: px, y: py, ops: const []),
+          ImageResize(w ~/ 7, h ~/ 7, filter: ImageResizeFilter.area),
+          const ImageResize(w, h, filter: ImageResizeFilter.mitchell),
+        ]);
+
+    /// The engine's [wallpaper]: each resize with its weights, rounded to bytes as it goes.
+    _Rgb engine(int px, int py) {
+      final backdrop = _resizeLike(_resizeLike(photo, 37, 24, ImageResizeFilter.area), w, h, ImageResizeFilter.mitchell);
+      for (var y = 0; y < photo.h; y++) {
+        for (var x = 0; x < photo.w; x++) {
+          for (var c = 0; c < 3; c++) {
+            backdrop.v[((py + y) * w + px + x) * 3 + c] = photo.v[(y * photo.w + x) * 3 + c];
+          }
+        }
+      }
+      return _resizeLike(_resizeLike(backdrop, w ~/ 7, h ~/ 7, ImageResizeFilter.area), w, h, ImageResizeFilter.mitchell);
+    }
+
+    Future<Uint8List> live(int px, int py) async {
+      final input = await _image(photo);
+      final scene = QuickLiveScene.of(wallpaper(px, py), [Size(photo.w.toDouble(), photo.h.toDouble())])!;
+      expect(scene.resizes, isTrue);
+      final recorder = ui.PictureRecorder();
+      QuickLivePainter(scene, [input]).paint(Canvas(recorder), Size(w.toDouble(), h.toDouble()));
+      final out = await recorder.endRecording().toImage(w, h);
+      final rgba = (await out.toByteData())!.buffer.asUint8List();
+      input.dispose();
+      out.dispose();
+      return rgba;
+    }
+
+    for (final (px, py) in [(43, 28), (51, 31)]) {
+      test('the photo at ($px, $py): every pixel within one level of the engine’s', () async {
+        final want = engine(px, py);
+        final got = await live(px, py);
+        var worst = 0;
+        var brightest = (0, 0);
+        for (var i = 0; i < w * h; i++) {
+          for (var c = 0; c < 3; c++) {
+            worst = math.max(worst, (got[i * 4 + c] - want.v[i * 3 + c]).abs());
+          }
+          if (want.v[i * 3] > brightest.$1) brightest = (want.v[i * 3], got[i * 4]);
+        }
+        expect(worst, lessThanOrEqualTo(1), reason: 'only rounding apart');
+        expect(brightest.$2, closeTo(brightest.$1, 1), reason: 'the brightest line as bright live as rendered');
+      });
+    }
+  });
+
+  test('the checker under a clear picture stays inside its box', () async {
+    // A box whose sides fall partway through a square: its last row and column are cut at the box,
+    // so nothing shows beside the picture while the live layer is up.
+    const box = Size(194.5, 100.5);
+    final recorder = ui.PictureRecorder();
+    const QuickCheckerPainter().paint(Canvas(recorder), box);
+    final image = await recorder.endRecording().toImage(220, 120);
+    final rgba = (await image.toByteData())!;
+    int alpha(int x, int y) => rgba.getUint8((y * 220 + x) * 4 + 3);
+    expect(alpha(194, 50), greaterThan(0), reason: 'the box is covered to its edge');
+    expect(alpha(196, 50), 0, reason: 'nothing right of the box');
+    expect(alpha(100, 102), 0, reason: 'nothing below the box');
+    image.dispose();
+  });
+
+  test('a see-through preview pixel is drawn over what is under it, not added to it', () async {
+    // The engine hands out straight alpha; raw pixels are drawn premultiplied. Left straight, a clear
+    // pixel that kept its colour (a removed background) added it to the checker under it.
+    final pixels = ImagePixels(3, 1, 4, Uint8List.fromList([200, 100, 50, 0, 200, 100, 50, 128, 200, 100, 50, 255]));
+    expect(quickPremultipliedRgba(pixels), [0, 0, 0, 0, 100, 50, 25, 128, 200, 100, 50, 255]);
+    expect(pixels.bytes[4], 200, reason: 'the preview itself is untouched');
+    final opaque = ImagePixels(1, 1, 4, Uint8List.fromList([1, 2, 3, 255]));
+    expect(identical(quickPremultipliedRgba(opaque), opaque.bytes), isTrue, reason: 'an opaque preview is not copied');
+
+    final image = await decodeQuickPixels(pixels);
+    final recorder = ui.PictureRecorder();
+    Canvas(recorder)
+      ..drawRect(const Rect.fromLTWH(0, 0, 3, 1), Paint()..color = const Color(0xFF0000FF))
+      ..drawImage(image, Offset.zero, Paint());
+    final out = await recorder.endRecording().toImage(3, 1);
+    final rgba = (await out.toByteData())!.buffer.asUint8List();
+    expect(rgba.sublist(0, 4), [0, 0, 255, 255], reason: 'a clear pixel shows what is under it');
+    expect(rgba[4], closeTo(100, 2));
+    expect(rgba[6], closeTo(25 + 127, 2));
+    expect(rgba.sublist(8, 12), [200, 100, 50, 255]);
+    image.dispose();
+    out.dispose();
+  });
+
+  testWidgets('the live layer coming and going keeps the tool’s layer and the gesture on it', (tester) async {
+    var built = 0;
+    final layer = _Counted(onInit: () => built++);
+    final photo = (await tester.runAsync(() async {
+      final r = ui.PictureRecorder();
+      Canvas(r).drawRect(const Rect.fromLTWH(0, 0, 8, 8), Paint()..color = const Color(0xFF3366CC));
+      return r.endRecording().toImage(8, 8);
+    }))!;
+    addTearDown(photo.dispose);
+    final scene = QuickLiveScene.of(
+      ImageChain.canvas(8, 8, ops: [const ImageLayer(0, x: 0, y: 0, ops: [])]),
+      const [Size(8, 8)],
+    )!;
+    Widget band(QuickLiveView? live) => Directionality(
+          textDirection: TextDirection.ltr,
+          child: QuickPreviewView(preview: null, busy: false, overlay: layer, live: live),
+        );
+    await tester.pumpWidget(band(null));
+    expect(built, 1);
+    await tester.pumpWidget(band((scene: scene, images: [photo])));
+    expect(find.byKey(QuickToolKeys.live), findsOneWidget);
+    await tester.pumpWidget(band(null));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(built, 1, reason: 'one layer from start to end: a gesture on it is never dropped');
+  });
+
   group('a colour row’s eyedropper', () {
     testWidgets('opens from the row, closes the sheet, picks from the preview, and the sheet comes back with the colour', (tester) async {
       final h = QuickToolHarness();
@@ -233,4 +387,119 @@ void main() {
       expect(behind.r, closeTo(128 / 255, 1e-3));
     });
   });
+}
+
+/// An RGB picture of [w] x [h] bytes.
+typedef _Rgb = ({int w, int h, List<int> v});
+
+/// A dark photo with thin bright lines, one pixel wide, across and down.
+_Rgb _lines(int w, int h) {
+  final v = List<int>.filled(w * h * 3, 0);
+  for (var y = 0; y < h; y++) {
+    for (var x = 0; x < w; x++) {
+      final line = x % 11 == 3 || y % 9 == 5;
+      final o = (y * w + x) * 3;
+      v[o] = line ? 250 : 20 + (x * 3) % 40;
+      v[o + 1] = line ? 240 : 30 + (y * 5) % 50;
+      v[o + 2] = line ? 230 : 60;
+    }
+  }
+  return (w: w, h: h, v: v);
+}
+
+Future<ui.Image> _image(_Rgb p) {
+  final rgba = Uint8List(p.w * p.h * 4);
+  for (var i = 0; i < p.w * p.h; i++) {
+    rgba.setRange(i * 4, i * 4 + 3, p.v, i * 3);
+    rgba[i * 4 + 3] = 255;
+  }
+  final done = Completer<ui.Image>();
+  ui.decodeImageFromPixels(rgba, p.w, p.h, ui.PixelFormat.rgba8888, done.complete);
+  return done.future;
+}
+
+/// [p] resized to [w] x [h] by the image engine's rules, written out here from them: each output
+/// sample the sum of the source samples under the filter centred on it (area: the exact overlap of
+/// each source pixel with its footprint), taps outside the picture left out and the rest
+/// renormalised, across each row and then down each column in float, rounded to bytes at the end.
+_Rgb _resizeLike(_Rgb p, int w, int h, ImageResizeFilter f) {
+  List<(int, List<double>)> weights(int src, int dst) => [
+        for (var i = 0; i < dst; i++)
+          () {
+            final scale = src / dst;
+            final int lo, hi;
+            final double Function(int) weight;
+            if (f == ImageResizeFilter.area) {
+              final (a, b) = (i * scale, (i + 1) * scale);
+              lo = math.min(a.floor(), src - 1);
+              hi = b.ceil().clamp(lo + 1, src);
+              weight = (j) => math.max(0.0, math.min(b, j + 1.0) - math.max(a, j.toDouble()));
+            } else {
+              final centre = (i + 0.5) * scale;
+              final fscale = math.max(scale, 1.0);
+              lo = math.min((centre - 2 * fscale + 0.5).floor(), src - 1).clamp(0, src - 1);
+              hi = (centre + 2 * fscale + 0.5).floor().clamp(lo + 1, src);
+              weight = (j) => _mitchell((j + 0.5 - centre) / fscale);
+            }
+            final ws = [for (var j = lo; j < hi; j++) weight(j)];
+            final sum = ws.fold(0.0, (a, b) => a + b);
+            return (lo, [for (final x in ws) x / sum]);
+          }(),
+      ];
+  final across = weights(p.w, w), down = weights(p.h, h);
+  final mid = List<double>.filled(w * p.h * 3, 0);
+  for (var y = 0; y < p.h; y++) {
+    for (var x = 0; x < w; x++) {
+      final (lo, ws) = across[x];
+      for (var k = 0; k < ws.length; k++) {
+        for (var c = 0; c < 3; c++) {
+          mid[(y * w + x) * 3 + c] += ws[k] * p.v[(y * p.w + lo + k) * 3 + c] / 255;
+        }
+      }
+    }
+  }
+  final v = List<int>.filled(w * h * 3, 0);
+  for (var y = 0; y < h; y++) {
+    final (lo, ws) = down[y];
+    for (var x = 0; x < w; x++) {
+      for (var c = 0; c < 3; c++) {
+        var acc = 0.0;
+        for (var k = 0; k < ws.length; k++) {
+          acc += ws[k] * mid[((lo + k) * w + x) * 3 + c];
+        }
+        v[(y * w + x) * 3 + c] = (acc * 255 + 0.5).clamp(0.0, 255.0).floor();
+      }
+    }
+  }
+  return (w: w, h: h, v: v);
+}
+
+/// The Mitchell-Netravali cubic, B = C = 1/3.
+double _mitchell(double x) {
+  x = x.abs();
+  const b = 1 / 3, c = 1 / 3;
+  if (x < 1) return ((12 - 9 * b - 6 * c) * x * x * x + (-18 + 12 * b + 6 * c) * x * x + (6 - 2 * b)) / 6;
+  if (x < 2) return ((-b - 6 * c) * x * x * x + (6 * b + 30 * c) * x * x + (-12 * b - 48 * c) * x + (8 * b + 24 * c)) / 6;
+  return 0;
+}
+
+/// A layer that counts how often it is built afresh.
+class _Counted extends StatefulWidget {
+  const _Counted({required this.onInit});
+
+  final VoidCallback onInit;
+
+  @override
+  State<_Counted> createState() => _CountedState();
+}
+
+class _CountedState extends State<_Counted> {
+  @override
+  void initState() {
+    super.initState();
+    widget.onInit();
+  }
+
+  @override
+  Widget build(BuildContext context) => const SizedBox.expand();
 }

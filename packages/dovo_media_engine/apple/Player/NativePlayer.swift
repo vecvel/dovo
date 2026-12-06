@@ -263,8 +263,8 @@ public final class NativePlayer: NSObject {
     }
     guard !disposed else { return false }
     openFailure = failure.value
-    loading = false
     guard let (demuxer, plan, subtitles, route) = made else {
+      loading = false
       NativeTrace.log("open: no plan or no route (unreadable, or no decoder for the video)")
       return false
     }
@@ -335,6 +335,8 @@ public final class NativePlayer: NSObject {
     chapterMsgs = ((demuxer as? MediaChapterProviding)?.chapters ?? []).map {
       NativePlayerChapter(startMs: $0.startNs / 1_000_000, title: $0.title)
     }
+    // Loading until here: the file is listed (tracks, duration) but takes no commands before it is open.
+    loading = false
     opened = true
     startTick()
     let token = beginPreroll()

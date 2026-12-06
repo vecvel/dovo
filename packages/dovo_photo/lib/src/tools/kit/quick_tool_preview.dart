@@ -408,6 +408,26 @@ Uint8List quickRgba(ImagePixels pixels) {
   return out;
 }
 
+/// [pixels] (straight alpha, as the engine hands them out) as premultiplied RGBA, the form raw
+/// pixels are drawn from: a see-through pixel left straight would add its colour to what is under it.
+Uint8List quickPremultipliedRgba(ImagePixels pixels) {
+  final rgba = quickRgba(pixels);
+  var i = 3;
+  while (i < rgba.length && rgba[i] == 255) {
+    i += 4;
+  }
+  if (i >= rgba.length) return rgba;
+  final out = Uint8List.fromList(rgba);
+  for (var o = 0; o < out.length; o += 4) {
+    final a = out[o + 3];
+    if (a == 255) continue;
+    out[o] = (out[o] * a + 127) ~/ 255;
+    out[o + 1] = (out[o + 1] * a + 127) ~/ 255;
+    out[o + 2] = (out[o + 2] * a + 127) ~/ 255;
+  }
+  return out;
+}
+
 /// What a screen-size copy of a photo described by [info] says about itself: the copy's size,
 /// upright; the photo's format and file size.
 ImageFileInfo _copyInfo(ImageFileInfo info, ImagePixels pixels) => ImageFileInfo(
