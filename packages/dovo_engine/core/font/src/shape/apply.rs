@@ -90,6 +90,17 @@ pub(super) fn ignores(g: &GlyphInfo, flag: u16, filter: Option<Coverage>) -> boo
     }
 }
 
+/// The glyph an input's second glyph must be, found once for the rules that start at one glyph.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Follower {
+    /// No input of two or more glyphs can match.
+    None,
+    /// The second glyph must be this one.
+    Glyph(u16),
+    /// An ignorable comes first, which a rule may name or pass over: match each rule in full.
+    Any,
+}
+
 /// What matching does with a glyph between the ones a rule names.
 #[derive(PartialEq, Eq)]
 enum Skip {
@@ -231,7 +242,7 @@ impl<'p, 'a> Applier<'p, 'a> {
         }
         out[0] = pos;
         let mut j = pos;
-        for (k, slot) in out.iter_mut().enumerate().take(n).skip(1) {
+        for k in 1..n {
             loop {
                 j += 1;
                 if j >= self.buf.len() || !self.spend(1) {
@@ -250,9 +261,27 @@ impl<'p, 'a> Applier<'p, 'a> {
                 }
                 return None;
             }
-            *slot = j;
+            out[k] = j;
         }
         Some(n)
+    }
+
+    /// What every input of two or more glyphs starting at `pos` must find next (see `Follower`).
+    pub fn follower(&mut self, lookup: &Lookup, pos: usize, mask: u32) -> Follower {
+        for j in pos + 1..self.buf.len() {
+            if !self.spend(1) {
+                return Follower::None;
+            }
+            match self.skip(j, lookup, false) {
+                Skip::Yes => continue,
+                Skip::Maybe => return Follower::Any,
+                Skip::No => {
+                    let g = &self.buf.info[j];
+                    return if g.mask & mask != 0 { Follower::Glyph(g.glyph) } else { Follower::None };
+                }
+            }
+        }
+        Follower::None
     }
 
     /// Matches `backtrack` backward from before `pos`.

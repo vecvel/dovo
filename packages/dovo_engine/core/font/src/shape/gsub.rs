@@ -1,7 +1,7 @@
 //! GSUB: single, multiple, alternate, ligature, context, chained context and reverse chaining
 //! single substitution (extension subtables are resolved when the table is parsed).
 
-use super::apply::{Applier, MAX_CONTEXT, Seq, array};
+use super::apply::{Applier, Follower, MAX_CONTEXT, Seq, array};
 use super::buffer::{Buffer, GlyphInfo, flag};
 use super::gdef::class;
 use super::layout::{Lookup, Subtable, offset16, u16_};
@@ -55,11 +55,22 @@ impl<'p, 'a> Applier<'p, 'a> {
                     return None;
                 }
                 let set = offset16(d, 6 + ci * 2)?;
+                let follower = self.follower(lookup, pos, e.mask);
                 for l in 0..u16_(set, 0)? as usize {
                     let Some(lig) = offset16(set, 2 + l * 2) else { continue };
                     let (Some(glyph), Some(count)) = (u16_(lig, 0), u16_(lig, 2)) else { continue };
                     let Some(components) = array(lig, 4, (count as usize).saturating_sub(1)) else { continue };
                     if count == 0 {
+                        continue;
+                    }
+                    // Most ligatures of a set differ in their second glyph: reject those at once.
+                    let rejected = match follower {
+                        _ if count == 1 => false,
+                        Follower::None => true,
+                        Follower::Glyph(g) => u16_(components, 0) != Some(g),
+                        Follower::Any => false,
+                    };
+                    if rejected {
                         continue;
                     }
                     let mut at = [0usize; MAX_CONTEXT];
