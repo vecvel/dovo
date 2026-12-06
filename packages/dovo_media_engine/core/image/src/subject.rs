@@ -7,6 +7,10 @@
 //! hair and fur get their strands, and the edge moves onto the picture's own. Where the two colours
 //! are too close to tell apart the matte stays as found, as do solid subject and clear background.
 //!
+//! On a plain backdrop (a product shot, an advert) the models often take part of an object for
+//! a graphic and drop it. There, whatever stands out from the backdrop is easy to tell apart, so
+//! each piece the platform's matte covers a fair share of is taken in whole.
+//!
 //! Subject models leave out flat text (a caption, a logo, the print on a poster), which isn't a
 //! thing in front to them. The platform says where text is; the ink inside each region is what
 //! differs from the paper around it, cut at the threshold that best splits the two (Otsu's).
@@ -44,7 +48,7 @@ const SPREAD_FULL: f32 = 1.0;
 /// How far from 0 and 1 the refined matte still counts as all out or all in.
 const SNAP: f32 = 0.04;
 /// Text further than this share of the longer side from the subject isn't part of it.
-const NEAR_SHARE: usize = 25;
+const NEAR_SHARE: usize = 16;
 /// Text whose ink differs from its paper by less than this (0..255) isn't kept.
 const MIN_CONTRAST: u8 = 28;
 
@@ -116,29 +120,38 @@ fn find(platform: &dyn Platform, picture: &Picture, keep_text: bool, want_things
         (flat(&m), Vec::new())
     };
 
+    // Text is an extra: a platform that can't find it (or fails to) leaves the subject as is. It
+    // is wanted to keep it, and on a plain backdrop to keep captions out of what is filled in.
+    let backdrop = Backdrop::find(&rgba, w, h);
+    let blocks = if keep_text || backdrop.is_some() {
+        match platform.text_regions(&view) {
+            Ok(regions) if size_ok(&regions) => text_blocks(&rgba, w, h, &flat(&regions)),
+            _ => Vec::new(),
+        }
+    } else {
+        Vec::new()
+    };
+    if let Some(b) = &backdrop {
+        let captions: Vec<&Block> = if keep_text { Vec::new() } else { blocks.iter().filter(|c| colour_distance(c.paper, b.paper) <= BACKDROP_FAR).collect() };
+        fill_on_backdrop(&rgba, w, h, b, &captions, &mut whole, &mut things);
+    }
     refine(&rgba, w, h, &mut whole);
     for t in &mut things {
         refine(&rgba, w, h, t);
     }
 
     if keep_text {
-        // Text is an extra: a platform that can't find it (or fails to) leaves the subject as is.
-        if let Ok(regions) = platform.text_regions(&view)
-            && size_ok(&regions)
-        {
-            let blocks = text_blocks(&rgba, w, h, &flat(&regions));
-            let near = near_box(&whole, w, h);
-            for b in &blocks {
-                if near.is_none_or(|n| b.bounds.meets(&n)) {
-                    b.lay(&mut whole, w);
-                }
+        let near = near_mask(&whole, w, h);
+        for b in &blocks {
+            if near.as_ref().is_none_or(|n| b.meets(n, w)) {
+                b.lay(&mut whole, w);
             }
-            if want_things {
-                for b in blocks.iter().take(MAX_TEXT_THINGS.min(MAX_THINGS.saturating_sub(things.len()))) {
-                    let mut m = vec![0u8; w * h];
-                    b.lay(&mut m, w);
-                    things.push(m);
-                }
+        }
+        if want_things {
+            for b in blocks.iter().take(MAX_TEXT_THINGS.min(MAX_THINGS.saturating_sub(things.len()))) {
+                let mut m = vec![0u8; w * h];
+                b.lay(&mut m, w);
+                things.push(m);
             }
         }
     }
@@ -342,6 +355,202 @@ fn box_mean(src: &[f32], w: usize, h: usize, r: usize, scratch: &mut [f32], out:
     }
 }
 
+// MARK: - Backdrop
+
+/// The width of the ring along the picture's edge the backdrop is read from: a share of the
+/// longer side.
+const RING_SHARE: usize = 100;
+/// Colour distance (0..255) within which a pixel has the backdrop's colour.
+const PLAIN_NEAR: u32 = 16;
+/// Share of the ring (percent) that has the backdrop's colour on a plain backdrop.
+const PLAIN_PERCENT: usize = 60;
+/// Colour distance up to which a pixel joined to the edge is backdrop whatever its neighbours.
+const BACKDROP_FAR: u32 = 40;
+/// Colour distance up to which a pixel joined to the backdrop through small steps (shading, a
+/// shadow, glow or a reflection on it, which change slowly) is backdrop too; past it, and across
+/// a sharp step, a pixel stands out.
+const SHADE_FAR: u32 = 200;
+/// Colour distance at which a pixel of a piece by the backdrop counts as all in front; closer
+/// ones fade out.
+const SOLID_FAR: u32 = 128;
+/// The largest step (colour distance between neighbours) that still follows shading.
+const STEP: u32 = 12;
+/// A piece that stands out from the backdrop is the subject's when the subject's matte covers at
+/// least this share (1/n) of it.
+const COVER_SHARE: usize = 10;
+/// How far (pixels) past a piece its soft rim reaches.
+const RIM: usize = 2;
+
+/// A plain backdrop: its colour, and each pixel's colour distance from it.
+struct Backdrop {
+    paper: [i32; 3],
+    dist: Vec<u8>,
+}
+
+fn colour_distance(a: [i32; 3], b: [i32; 3]) -> u32 {
+    let d2: i32 = (0..3).map(|c| (a[c] - b[c]).pow(2)).sum();
+    ((d2 as f32 / 3.0).sqrt() as u32).min(255)
+}
+
+fn rgb(p: &[u8; 4]) -> [i32; 3] {
+    [p[0] as i32, p[1] as i32, p[2] as i32]
+}
+
+impl Backdrop {
+    /// The backdrop when most of the ring along the picture's edge has one colour (its median).
+    fn find(rgba: &[u8], w: usize, h: usize) -> Option<Backdrop> {
+        let t = (w.max(h) / RING_SHARE).max(2).min(w.min(h).div_ceil(2));
+        let in_ring = |i: usize| {
+            let (x, y) = (i % w, i / w);
+            x < t || y < t || x + t >= w || y + t >= h
+        };
+        let px = rgba.as_chunks::<4>().0;
+        let mut hist = [[0u32; 256]; 3];
+        let mut ring = 0u32;
+        for (_, p) in px.iter().enumerate().filter(|&(i, _)| in_ring(i)) {
+            for (c, hc) in hist.iter_mut().enumerate() {
+                hc[p[c] as usize] += 1;
+            }
+            ring += 1;
+        }
+        let median = |h: &[u32; 256]| -> i32 {
+            let mut seen = 0;
+            for (v, &n) in h.iter().enumerate() {
+                seen += n;
+                if seen * 2 >= ring {
+                    return v as i32;
+                }
+            }
+            255
+        };
+        let paper = [median(&hist[0]), median(&hist[1]), median(&hist[2])];
+        let dist: Vec<u8> = px.iter().map(|p| colour_distance(rgb(p), paper) as u8).collect();
+        let plain = dist.iter().enumerate().filter(|&(i, &d)| in_ring(i) && d as u32 <= PLAIN_NEAR).count();
+        (plain * 100 >= ring as usize * PLAIN_PERCENT).then_some(Backdrop { paper, dist })
+    }
+}
+
+/// On a plain backdrop (a product shot, an advert, a scan), grows the subject to the whole of
+/// each piece that stands out from the backdrop and that the subject's matte covers a fair share
+/// of: subject models judge such pictures as graphics and miss parts of what is in front (a card
+/// held up to a phone). Things grow the same way, and things that come to share a piece become
+/// one. Pieces the matte leaves alone (a headline, a logo) stay out, and so does what lies in
+/// `captions` (text on the backdrop that touches the subject).
+fn fill_on_backdrop(rgba: &[u8], w: usize, h: usize, backdrop: &Backdrop, captions: &[&Block], whole: &mut [u8], things: &mut Vec<Vec<u8>>) {
+    let dist = &backdrop.dist;
+    let px = rgba.as_chunks::<4>().0;
+    // The backdrop: what is joined to the picture's edge without standing out.
+    let mut front = vec![255u8; w * h];
+    let mut todo: Vec<usize> = Vec::new();
+    for y in 0..h {
+        for x in 0..w {
+            let i = y * w + x;
+            if (x == 0 || y == 0 || x + 1 == w || y + 1 == h) && dist[i] as u32 <= BACKDROP_FAR {
+                front[i] = 0;
+                todo.push(i);
+            }
+        }
+    }
+    while let Some(i) = todo.pop() {
+        let (x, y) = (i % w, i / w);
+        let mut visit = |j: usize| {
+            let d = dist[j] as u32;
+            if front[j] != 0 && (d <= BACKDROP_FAR || (d <= SHADE_FAR && colour_distance(rgb(&px[i]), rgb(&px[j])) <= STEP)) {
+                front[j] = 0;
+                todo.push(j);
+            }
+        };
+        if x > 0 {
+            visit(i - 1);
+        }
+        if x + 1 < w {
+            visit(i + 1);
+        }
+        if y > 0 {
+            visit(i - w);
+        }
+        if y + 1 < h {
+            visit(i + w);
+        }
+    }
+
+    let (labels, stats) = label(&front, w, h, 127);
+    let covered = |m: &[u8]| -> Vec<usize> {
+        let mut n = vec![0usize; stats.len()];
+        for (&l, &v) in labels.iter().zip(m) {
+            if l > 0 && v > 127 {
+                n[l as usize - 1] += 1;
+            }
+        }
+        n
+    };
+    let keep: Vec<bool> = covered(whole).iter().zip(&stats).map(|(&c, (_, n))| c > 0 && c * COVER_SHARE >= *n).collect();
+    if !keep.contains(&true) {
+        return;
+    }
+    // The kept pieces: solid inside; within the edge's scale of the backdrop, and in a thin rim
+    // past it, each pixel in front by how far its colour is from the backdrop's.
+    let by: Vec<f32> = front.iter().map(|&v| (v == 0) as u8 as f32).collect();
+    let mut by_backdrop = vec![0f32; w * h];
+    let mut scratch = vec![0f32; w * h];
+    box_mean(&by, w, h, (w.max(h) / RADIUS_SHARE).max(RIM), &mut scratch, &mut by_backdrop);
+    let mut outside = vec![false; w * h];
+    for c in captions {
+        for y in c.bounds.y0..=c.bounds.y1 {
+            outside[y * w + c.bounds.x0..=y * w + c.bounds.x1].fill(true);
+        }
+    }
+    let fill = |pick: &[bool]| -> Vec<u8> {
+        let solid: Vec<f32> = labels.iter().map(|&l| (l > 0 && pick[l as usize - 1]) as u8 as f32).collect();
+        let mut near = vec![0f32; w * h];
+        let mut scratch = vec![0f32; w * h];
+        box_mean(&solid, w, h, RIM, &mut scratch, &mut near);
+        let fade = |d: u8| ((d as u32).saturating_sub(PLAIN_NEAR) * 255 / (SOLID_FAR - PLAIN_NEAR)).min(255) as u8;
+        (0..w * h)
+            .map(|i| match (outside[i], solid[i] > 0.0, near[i] > 0.0) {
+                (true, _, _) | (false, false, false) => 0,
+                (false, true, _) if by_backdrop[i] <= 0.0 => 255,
+                _ => fade(dist[i]),
+            })
+            .collect()
+    };
+    for (d, v) in whole.iter_mut().zip(fill(&keep)) {
+        *d = (*d).max(v);
+    }
+
+    // Each thing takes the kept pieces it touches; things that touch the same piece join.
+    let touches: Vec<Vec<bool>> = things.iter().map(|t| covered(t).iter().zip(&keep).map(|(&c, &k)| k && c > 0).collect()).collect();
+    let mut groups: Vec<(Vec<usize>, Vec<bool>)> = Vec::new();
+    for (i, own) in touches.into_iter().enumerate() {
+        let mut merged = (vec![i], own);
+        let mut g = 0;
+        while g < groups.len() {
+            if groups[g].1.iter().zip(&merged.1).any(|(&a, &b)| a && b) {
+                let (members, pick) = groups.swap_remove(g);
+                merged.0.extend(members);
+                for (m, p) in merged.1.iter_mut().zip(pick) {
+                    *m |= p;
+                }
+                g = 0;
+            } else {
+                g += 1;
+            }
+        }
+        groups.push(merged);
+    }
+    groups.sort_by_key(|(members, _)| members.iter().copied().min());
+    let old = std::mem::take(things);
+    for (members, pick) in groups {
+        let mut m = if pick.contains(&true) { fill(&pick) } else { vec![0u8; w * h] };
+        for &k in &members {
+            for (d, &v) in m.iter_mut().zip(&old[k]) {
+                *d = (*d).max(v);
+            }
+        }
+        things.push(m);
+    }
+}
+
 // MARK: - Pieces
 
 /// An inclusive box of pixels.
@@ -470,30 +679,40 @@ fn pieces(matte: &[u8], w: usize, h: usize) -> Vec<Vec<u8>> {
 }
 
 /// Where the subject is, grown by a share of the longer side; None when there is no subject.
-fn near_box(whole: &[u8], w: usize, h: usize) -> Option<Bounds> {
-    let mut b: Option<Bounds> = None;
-    for y in 0..h {
-        for x in 0..w {
-            if whole[y * w + x] > 127 {
-                let n = b.get_or_insert(Bounds { x0: x, y0: y, x1: x, y1: y });
-                n.x0 = n.x0.min(x);
-                n.x1 = n.x1.max(x);
-                n.y1 = y;
-            }
-        }
+fn near_mask(whole: &[u8], w: usize, h: usize) -> Option<Vec<bool>> {
+    let solid: Vec<f32> = whole.iter().map(|&v| (v > 127) as u8 as f32).collect();
+    if !solid.contains(&1.0) {
+        return None;
     }
-    b.map(|b| b.grown(w.max(h) / NEAR_SHARE, w, h))
+    let mut grown = vec![0f32; w * h];
+    let mut scratch = vec![0f32; w * h];
+    box_mean(&solid, w, h, w.max(h) / NEAR_SHARE, &mut scratch, &mut grown);
+    Some(grown.iter().map(|&v| v > 0.0).collect())
 }
 
 // MARK: - Text
 
-/// The ink of one block of text: a matte over `bounds`.
+/// The ink of one block of text: a matte over `bounds`; `lines` is where the platform found its
+/// lines, `size` their letters' size (the smallest line's height) and `paper` the colour around
+/// the first.
 struct Block {
     bounds: Bounds,
     ink: Vec<u8>,
+    lines: Bounds,
+    size: usize,
+    paper: [i32; 3],
 }
 
 impl Block {
+    /// Whether any of the ink lies inside `near` (the picture's width `w`).
+    fn meets(&self, near: &[bool], w: usize) -> bool {
+        let bw = self.bounds.width();
+        self.ink.chunks(bw).enumerate().any(|(j, row)| {
+            let at = (self.bounds.y0 + j) * w + self.bounds.x0;
+            row.iter().zip(&near[at..at + bw]).any(|(&v, &n)| v > 127 && n)
+        })
+    }
+
     /// Lays the ink over `m` (the picture's width `w`), keeping the larger value.
     fn lay(&self, m: &mut [u8], w: usize) {
         let bw = self.bounds.width();
@@ -515,14 +734,15 @@ fn text_blocks(rgba: &[u8], w: usize, h: usize, regions: &[u8]) -> Vec<Block> {
     if inks.is_empty() {
         return inks;
     }
-    // Lines whose boxes come within half a line's height of each other form one block.
+    // Lines of about the same size that come within half a line's height of each other form one
+    // block (a paragraph); a headline and the small print beside it stay apart.
     let mut joined = true;
     while joined {
         joined = false;
         'outer: for i in 0..inks.len() {
             for j in i + 1..inks.len() {
-                let gap = inks[i].bounds.height().min(inks[i].bounds.width()).min(inks[j].bounds.height().min(inks[j].bounds.width())) / 2;
-                if inks[i].bounds.grown(gap, w, h).meets(&inks[j].bounds) {
+                let (small, large) = (inks[i].size.min(inks[j].size), inks[i].size.max(inks[j].size));
+                if large <= small * 2 && inks[i].lines.grown(small / 2, w, h).meets(&inks[j].lines) {
                     let b = inks.swap_remove(j);
                     let a = inks.swap_remove(i);
                     inks.push(merge(a, b));
@@ -549,7 +769,8 @@ fn merge(a: Block, b: Block) -> Block {
             }
         }
     }
-    Block { bounds, ink }
+    let lines = Bounds { x0: a.lines.x0.min(b.lines.x0), y0: a.lines.y0.min(b.lines.y0), x1: a.lines.x1.max(b.lines.x1), y1: a.lines.y1.max(b.lines.y1) };
+    Block { bounds, ink, lines, size: a.size.min(b.size), paper: a.paper }
 }
 
 /// The ink of one line found at `found` (pixels labelled `line` in `labels`): what differs from
@@ -640,7 +861,7 @@ fn line_ink(rgba: &[u8], w: usize, h: usize, found: &Bounds, labels: &[u32], lin
     let ramp = (t as i32 / 6).max(6);
     let (lo, hi) = (t as i32 - ramp, t as i32 + ramp);
     let ink = diff.iter().zip(&grown).map(|(&d, &g)| if g > 0.0 { (((d as i32 - lo) * 255) / (hi - lo)).clamp(0, 255) as u8 } else { 0 }).collect();
-    Some(Block { bounds: inner, ink })
+    Some(Block { bounds: inner, ink, lines: *found, size, paper })
 }
 
 /// The level that best splits a histogram in two (the most variance between the two classes); the
