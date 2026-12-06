@@ -4,7 +4,7 @@
 use super::apply::{Applier, MAX_CONTEXT, Seq, array, chained_rule_parts};
 use super::buffer::{Buffer, GlyphInfo, flag};
 use super::gdef::class;
-use super::layout::{ClassDef, LayoutTable, Lookup, Subtable, offset16, u16_};
+use super::layout::{ClassDef, Compiled, LayoutTable, Lookup, Subtable, offset16, u16_};
 use super::plan::LookupEntry;
 
 impl<'p, 'a> Applier<'p, 'a> {
@@ -52,6 +52,21 @@ impl<'p, 'a> Applier<'p, 'a> {
             }
             4 => {
                 if u16_(d, 0)? != 1 || ci >= u16_(d, 4)? as usize {
+                    return None;
+                }
+                if let Some(Compiled::Ligatures(sets)) = lookup.compiled(sub) {
+                    let set = sets.set(ci)?;
+                    let follower = self.follower(lookup, e, pos);
+                    for l in set {
+                        let lig = sets.get(d, l);
+                        if lig.count > 1 && follower.rejects_second(lig.second) {
+                            continue;
+                        }
+                        let mut at = [0usize; MAX_CONTEXT];
+                        let Some(n) = self.match_input(lookup, e, pos, Seq::Glyphs(lig.components), &mut at) else { continue };
+                        self.ligate(lig.glyph, &at[..n]);
+                        return Some(pos + 1);
+                    }
                     return None;
                 }
                 let set = offset16(d, 6 + ci * 2)?;
@@ -185,7 +200,7 @@ impl<'p, 'a> Applier<'p, 'a> {
 /// subtable takes the whole sequence as its input. With `zero_context`, chained rules that need
 /// glyphs before or after don't count. Shaping models use this to ask what forms a font has.
 pub(super) fn would_substitute(table: &LayoutTable, index: u16, glyphs: &[u16], zero_context: bool) -> bool {
-    let Some(lookup) = table.lookups.get(index as usize) else { return false };
+    let Some(lookup) = table.lookup(index) else { return false };
     let Some(&first) = glyphs.first() else { return false };
     if glyphs.len() > MAX_CONTEXT || !lookup.may_start(first) {
         return false;

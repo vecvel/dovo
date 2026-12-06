@@ -6,6 +6,8 @@
 //! checked accessors as well, so a damaged table gives "no match", never a panic.
 
 use crate::parse::{Tag, i16_at, u16_at, u32_at};
+use std::sync::OnceLock;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use crate::var::store::ItemVariationStore;
 
 #[inline]
@@ -98,6 +100,25 @@ impl<'a> Coverage<'a> {
                     }
                 }
                 None
+            }
+        }
+    }
+
+    /// Whether a glyph's coverage index is its rank among the covered glyphs: glyphs sorted
+    /// without repeats, ranges sorted apart with consecutive start indexes.
+    pub fn is_ranked(&self) -> bool {
+        match *self {
+            Coverage::Glyphs(a) => a.as_chunks::<2>().0.windows(2).all(|w| u16::from_be_bytes(w[0]) < u16::from_be_bytes(w[1])),
+            Coverage::Ranges(a) => {
+                let mut next = 0u32;
+                let mut index = 0u32;
+                a.as_chunks::<6>().0.iter().all(|r| {
+                    let (start, end, first) = (u16::from_be_bytes([r[0], r[1]]) as u32, u16::from_be_bytes([r[2], r[3]]) as u32, u16::from_be_bytes([r[4], r[5]]) as u32);
+                    let ok = start >= next && start <= end && first == index;
+                    next = end + 1;
+                    index += end + 1 - start;
+                    ok
+                })
             }
         }
     }
@@ -303,8 +324,203 @@ pub(super) struct Subtable<'a> {
     /// Whether applying the subtable needs the glyph's coverage index (all but format 2 and 3
     /// contexts and class pairs, which only need to know the glyph is covered).
     indexed: bool,
+    /// The coverage index is the glyph's rank in `bits` (counted with the lookup's `ranks`).
+    ranked: bool,
     /// A class pair's first and second class definitions as arrays in the lookup's `dense`.
     classes: [Dense; 2],
+    /// The subtable's compiled records in the lookup's `compiled` (`NONE` for none).
+    compiled: u32,
+}
+
+/// No compiled records.
+const NONE: u32 = u32::MAX;
+
+/// A subtable's records compiled into native arrays.
+#[derive(Clone, Debug)]
+pub(super) enum Compiled {
+    Ligatures(LigatureSets),
+    Pairs(PairSets),
+}
+
+/// GPOS glyph pairs: for each coverage index, its pair set's second glyphs as a sorted array.
+/// Only subtables whose sets are all whole and strictly sorted, where a search of the array finds
+/// the record the font's own search would.
+#[derive(Clone, Debug)]
+pub(super) struct PairSets {
+    /// Per coverage index, the pair set's offset in the subtable and the range of its second
+    /// glyphs; offset `u32::MAX` for a set the subtable can't read.
+    sets: Box<[(u32, u32, u32)]>,
+    seconds: Box<[u16]>,
+}
+
+impl PairSets {
+    fn new(d: &[u8], allowance: &AtomicUsize) -> Option<PairSets> {
+        let (f1, f2, n) = (u16_(d, 4)?, u16_(d, 6)?, u16_(d, 8)? as usize);
+        let rec = 2 + value_size(f1) + value_size(f2);
+        let mut sets = Vec::with_capacity(n);
+        let mut seconds = Vec::new();
+        for ci in 0..n {
+            let Some(at) = u16_(d, 10 + ci * 2).map(|o| o as usize).filter(|&o| o != 0 && o <= d.len()) else {
+                sets.push((u32::MAX, 0, 0));
+                continue;
+            };
+            let set = &d[at..];
+            let Some(count) = u16_(set, 0).map(|c| c as usize) else {
+                sets.push((u32::MAX, 0, 0));
+                continue;
+            };
+            // A set that runs past the data or isn't strictly sorted keeps the font's search.
+            if set.len() < 2 + count * rec {
+                return None;
+            }
+            let start = seconds.len();
+            let mut last = None;
+            for k in 0..count {
+                let g = u16_(set, 2 + k * rec)?;
+                if last.is_some_and(|l| l >= g) {
+                    return None;
+                }
+                last = Some(g);
+                seconds.push(g);
+            }
+            sets.push((at as u32, start as u32, seconds.len() as u32));
+        }
+        if !Allowance::take(allowance, sets.len() * 12 + seconds.len() * 2) {
+            return None;
+        }
+        Some(PairSets { sets: sets.into(), seconds: seconds.into() })
+    }
+
+    /// The pair set of coverage index `ci` and the record of `second` in it, as (set offset,
+    /// record offset in the set past the second glyph); `None` when the set can't be read or
+    /// has no record for `second`.
+    #[inline]
+    pub fn find(&self, ci: usize, second: u16, rec: usize) -> Option<(usize, usize)> {
+        let &(at, start, end) = self.sets.get(ci)?;
+        if at == u32::MAX {
+            return None;
+        }
+        let k = self.seconds.get(start as usize..end as usize)?.binary_search(&second).ok()?;
+        Some((at as usize, 2 + k * rec + 2))
+    }
+}
+
+/// Bytes of a value record of `format`.
+pub(super) fn value_size(format: u16) -> usize {
+    (format & 0xFF).count_ones() as usize * 2
+}
+
+/// GSUB ligature sets: for each coverage index, its ligatures in the font's order, without the
+/// ones that can't match (unreadable or empty).
+#[derive(Clone, Debug)]
+pub(super) struct LigatureSets {
+    /// Per coverage index, the range of its ligatures; `u32::MAX` starts a set the subtable
+    /// can't read.
+    ranges: Box<[(u32, u32)]>,
+    /// Each ligature's second component (the first after the glyph it starts at), its
+    /// component count and its record's offset in the subtable.
+    seconds: Box<[u16]>,
+    counts: Box<[u16]>,
+    records: Box<[u32]>,
+    /// Per coverage index, whether its ligatures all have a second component; those sets also
+    /// list them by second component (in font order among equal ones) over the same range.
+    keyed: Box<[bool]>,
+    key_seconds: Box<[u16]>,
+    key_ligatures: Box<[u32]>,
+}
+
+/// A compiled ligature.
+pub(super) struct Ligature<'a> {
+    pub glyph: u16,
+    pub count: u16,
+    pub second: u16,
+    /// The components after the first.
+    pub components: &'a [u8],
+}
+
+impl LigatureSets {
+    fn new(d: &[u8], allowance: &AtomicUsize) -> Option<LigatureSets> {
+        let n = u16_(d, 4)? as usize;
+        let mut ranges = Vec::with_capacity(n);
+        let mut keyed = Vec::with_capacity(n);
+        let (mut seconds, mut counts, mut records) = (Vec::new(), Vec::new(), Vec::new());
+        let mut keys = Vec::new();
+        for ci in 0..n {
+            let Some(set_at) = u16_(d, 6 + ci * 2).map(|o| o as usize).filter(|&o| o != 0 && o <= d.len()) else {
+                ranges.push((u32::MAX, 0));
+                keyed.push(false);
+                continue;
+            };
+            let set = &d[set_at..];
+            let start = seconds.len() as u32;
+            for l in 0..u16_(set, 0).unwrap_or(0) as usize {
+                let Some(lig_at) = u16_(set, 2 + l * 2).filter(|&o| o != 0).map(|o| set_at + o as usize).filter(|&o| o <= d.len()) else { continue };
+                let lig = &d[lig_at..];
+                let (Some(_), Some(count)) = (u16_(lig, 0), u16_(lig, 2)) else { continue };
+                if count == 0 || lig.get(4..4 + (count as usize - 1) * 2).is_none() {
+                    continue;
+                }
+                seconds.push(if count > 1 { u16_(lig, 4).unwrap_or(0) } else { 0 });
+                counts.push(count);
+                records.push(lig_at as u32);
+            }
+            let end = seconds.len() as u32;
+            ranges.push((start, end));
+            let all_long = counts[start as usize..].iter().all(|&c| c > 1);
+            keyed.push(all_long);
+            let mut set_keys: Vec<(u16, u32)> = (start..end).map(|l| (seconds[l as usize], l)).collect();
+            if all_long {
+                set_keys.sort_unstable();
+            }
+            keys.extend(set_keys);
+        }
+        let bytes = ranges.len() * 9 + seconds.len() * 14;
+        if !Allowance::take(allowance, bytes) {
+            return None;
+        }
+        let (key_seconds, key_ligatures): (Vec<u16>, Vec<u32>) = keys.into_iter().unzip();
+        Some(LigatureSets {
+            ranges: ranges.into(),
+            seconds: seconds.into(),
+            counts: counts.into(),
+            records: records.into(),
+            keyed: keyed.into(),
+            key_seconds: key_seconds.into(),
+            key_ligatures: key_ligatures.into(),
+        })
+    }
+
+    /// The ligatures of coverage index `ci` whose second component is `second`, in font order,
+    /// when every ligature of the set has a second component (`None` otherwise).
+    #[inline]
+    pub fn by_second(&self, ci: usize, second: u16) -> Option<&[u32]> {
+        if !*self.keyed.get(ci)? {
+            return None;
+        }
+        let (start, end) = self.ranges[ci];
+        let keys = &self.key_seconds[start as usize..end as usize];
+        let from = keys.partition_point(|&k| k < second);
+        let to = from + keys[from..].iter().take_while(|&&k| k == second).count();
+        Some(&self.key_ligatures[start as usize + from..start as usize + to])
+    }
+
+    /// The ligatures of coverage index `ci`, `None` when its set can't be read.
+    pub fn set(&self, ci: usize) -> Option<std::ops::Range<usize>> {
+        let &(start, end) = self.ranges.get(ci)?;
+        (start != u32::MAX).then_some(start as usize..end as usize)
+    }
+
+    #[inline]
+    pub fn get<'d>(&self, d: &'d [u8], l: usize) -> Ligature<'d> {
+        let at = self.records[l] as usize;
+        let count = self.counts[l];
+        Ligature {
+            glyph: u16_(d, at).unwrap_or(0),
+            count,
+            second: self.seconds[l],
+            components: d.get(at + 4..at + 4 + (count as usize - 1) * 2).unwrap_or(&[]),
+        }
+    }
 }
 
 /// A class definition by ranges laid out as an array: glyphs `first..first + len` at `at`.
@@ -316,10 +532,31 @@ struct Dense {
 }
 
 /// What a GSUB or GPOS table may spend on lookup accelerators: words of coverage bit sets and
-/// entries of class arrays.
+/// entries of class arrays. Lookups take from it as they are first used.
+#[derive(Debug)]
 struct Allowance {
-    bits: usize,
-    classes: usize,
+    bits: AtomicUsize,
+    classes: AtomicUsize,
+    /// Bytes of compiled records.
+    records: AtomicUsize,
+}
+
+impl Allowance {
+    fn new() -> Allowance {
+        Allowance { bits: AtomicUsize::new(SUBTABLE_BITS), classes: AtomicUsize::new(DENSE_CLASSES), records: AtomicUsize::new(COMPILED_BYTES) }
+    }
+
+    /// Takes `n` from `left` when it has them.
+    fn take(left: &AtomicUsize, n: usize) -> bool {
+        left.try_update(Ordering::Relaxed, Ordering::Relaxed, |v| v.checked_sub(n)).is_ok()
+    }
+}
+
+impl Clone for Allowance {
+    fn clone(&self) -> Allowance {
+        let copy = |a: &AtomicUsize| AtomicUsize::new(a.load(Ordering::Relaxed));
+        Allowance { bits: copy(&self.bits), classes: copy(&self.classes), records: copy(&self.records) }
+    }
 }
 
 #[derive(Clone, Debug, Default)]
@@ -335,8 +572,12 @@ pub(super) struct Lookup<'a> {
     pub exact: Option<Box<[u64]>>,
     /// The subtables' coverages as bit sets (`Subtable::bits`).
     bits: Vec<u64>,
+    /// For each word of `bits`, the subtable's covered glyphs in the words before it.
+    ranks: Vec<u16>,
     /// Class pairs' class definitions as arrays (`Subtable::classes`).
     dense: Vec<u16>,
+    /// Subtables' compiled records (`Subtable::compiled`).
+    compiled: Vec<Compiled>,
 }
 
 /// Lookups whose start glyphs all lie below this keep them as an exact bit set (at most 2 KB).
@@ -347,8 +588,16 @@ const EXACT_GLYPHS: usize = 0x4000;
 const SUBTABLE_BITS: usize = 32768;
 /// The class array entries one table may keep (256 KB); later class pairs search their ranges.
 const DENSE_CLASSES: usize = 131072;
+/// The bytes of compiled records one table may keep; later subtables read the font's.
+const COMPILED_BYTES: usize = 256 * 1024;
 
 impl<'a> Lookup<'a> {
+    /// The subtable's compiled records.
+    #[inline]
+    pub fn compiled(&self, sub: &Subtable) -> Option<&Compiled> {
+        self.compiled.get(sub.compiled as usize)
+    }
+
     /// Whether the lookup may start at a glyph of `set`.
     #[inline]
     pub fn may_meet(&self, set: &GlyphSet) -> bool {
@@ -365,11 +614,17 @@ impl<'a> Lookup<'a> {
         let (start, words) = (sub.bits.0 as usize, sub.bits.1 as usize);
         if words > 0 {
             let w = glyph as usize / 64;
-            if w >= words || self.bits.get(start + w).is_none_or(|b| b >> (glyph % 64) & 1 == 0) {
+            let b = glyph % 64;
+            let word = if w < words { self.bits.get(start + w).copied().unwrap_or(0) } else { 0 };
+            if word >> b & 1 == 0 {
                 return None;
             }
             if !sub.indexed {
                 return Some(0);
+            }
+            if sub.ranked {
+                let before = self.ranks.get(start + w).copied().unwrap_or(0);
+                return Some(before + (word & ((1u64 << b) - 1)).count_ones() as u16);
             }
         } else if !sub.digest.may_have(glyph) {
             return None;
@@ -391,17 +646,16 @@ impl<'a> Lookup<'a> {
 
     /// Lays out a class definition by ranges as an array while `allowance` lasts; only sorted,
     /// disjoint ranges (which searching reads the same way).
-    fn add_dense(&mut self, def: ClassDef, allowance: &mut usize) -> Dense {
+    fn add_dense(&mut self, def: ClassDef, allowance: &AtomicUsize) -> Dense {
         let ClassDef::Ranges(a) = def else { return Dense::default() };
         let ranges: Vec<(u16, u16, u16)> =
             a.as_chunks::<6>().0.iter().map(|r| (u16::from_be_bytes([r[0], r[1]]), u16::from_be_bytes([r[2], r[3]]), u16::from_be_bytes([r[4], r[5]]))).collect();
         let (Some(first), Some(last)) = (ranges.first(), ranges.last()) else { return Dense::default() };
         let sorted = ranges.iter().all(|r| r.0 <= r.1) && ranges.windows(2).all(|w| w[0].1 < w[1].0);
         let len = (last.1 - first.0) as usize + 1;
-        if !sorted || len > u16::MAX as usize || len > *allowance {
+        if !sorted || len > u16::MAX as usize || !Allowance::take(allowance, len) {
             return Dense::default();
         }
-        *allowance -= len;
         let at = self.dense.len();
         self.dense.resize(at + len, 0);
         for &(start, end, class) in &ranges {
@@ -411,11 +665,11 @@ impl<'a> Lookup<'a> {
         Dense { at: at as u32, first: first.0, len: len as u16 }
     }
 
-    /// Adds the exact set of `coverage` to `bits` while `allowance` lasts.
-    fn add_bits(&mut self, coverage: Coverage, allowance: &mut usize) -> (u32, u32) {
+    /// Adds the exact set of `coverage` to `bits` while `allowance` lasts, and its ranks.
+    fn add_bits(&mut self, coverage: Coverage, allowance: &AtomicUsize) -> (u32, u32) {
         let Some(last) = coverage.last() else { return (0, 0) };
         let words = last as usize / 64 + 1;
-        if words > *allowance {
+        if !Allowance::take(allowance, words) {
             return (0, 0);
         }
         let start = self.bits.len();
@@ -423,9 +677,14 @@ impl<'a> Lookup<'a> {
         // Unsorted coverage tables reach past their last entry: they keep the search.
         if !coverage.add_to_set(&mut self.bits[start..]) {
             self.bits.truncate(start);
+            allowance.fetch_add(words, Ordering::Relaxed);
             return (0, 0);
         }
-        *allowance -= words;
+        let mut count = 0u32;
+        for &w in &self.bits[start..] {
+            self.ranks.push(count.min(u16::MAX as u32) as u16);
+            count += w.count_ones();
+        }
         (start as u32, words as u32)
     }
 
@@ -448,13 +707,19 @@ impl<'a> Lookup<'a> {
     }
 }
 
-/// GSUB or GPOS: their headers share the layout.
+/// GSUB or GPOS: their headers share the layout. Lookups are resolved when first used.
 #[derive(Clone, Debug)]
 pub(super) struct LayoutTable<'a> {
     scripts: &'a [u8],
     features: &'a [u8],
-    pub lookups: Vec<Lookup<'a>>,
     variations: Option<&'a [u8]>,
+    lookup_list: &'a [u8],
+    extension: u16,
+    mark_sets: Vec<Coverage<'a>>,
+    /// The subtables each lookup may keep: the table's subtable limit spent in lookup order.
+    allowed: Box<[u16]>,
+    lookups: Box<[OnceLock<Box<Lookup<'a>>>]>,
+    allowance: Allowance,
 }
 
 /// Limits for damaged or hostile tables.
@@ -465,8 +730,8 @@ pub(super) const EXTENSION_GSUB: u16 = 7;
 pub(super) const EXTENSION_GPOS: u16 = 9;
 
 impl<'a> LayoutTable<'a> {
-    /// Parses the header and resolves every lookup. `extension` is the table's extension lookup
-    /// type; `mark_sets` the GDEF mark glyph set coverages.
+    /// Parses the header. `extension` is the table's extension lookup type; `mark_sets` the
+    /// GDEF mark glyph set coverages.
     pub fn parse(data: &'a [u8], extension: u16, mark_sets: &[Coverage<'a>]) -> Option<LayoutTable<'a>> {
         if u16_(data, 0)? != 1 {
             return None;
@@ -477,13 +742,27 @@ impl<'a> LayoutTable<'a> {
         let lookup_list = offset16(data, 8).unwrap_or(&[]);
         let variations = if minor >= 1 { offset32(data, 10) } else { None };
         let count = (u16_(lookup_list, 0).unwrap_or(0) as usize).min(MAX_LOOKUPS);
-        let mut lookups = Vec::with_capacity(count);
-        let (mut budget, mut allowance) = (MAX_SUBTABLES, Allowance { bits: SUBTABLE_BITS, classes: DENSE_CLASSES });
-        for i in 0..count {
-            let l = offset16(lookup_list, 2 + i * 2).and_then(|t| parse_lookup(t, extension, mark_sets, &mut budget, &mut allowance));
-            lookups.push(l.unwrap_or_default());
-        }
-        Some(LayoutTable { scripts, features, lookups, variations })
+        let mut left = MAX_SUBTABLES;
+        let allowed = (0..count)
+            .map(|i| {
+                let n = offset16(lookup_list, 2 + i * 2).and_then(|t| lookup_header(t, mark_sets)).map_or(0, |h| h.2 as usize).min(left);
+                left -= n;
+                n as u16
+            })
+            .collect();
+        let lookups = (0..count).map(|_| OnceLock::new()).collect();
+        Some(LayoutTable { scripts, features, variations, lookup_list, extension, mark_sets: mark_sets.to_vec(), allowed, lookups, allowance: Allowance::new() })
+    }
+
+    /// Lookup `index`, resolved on first use (empty when it is damaged).
+    #[inline]
+    pub fn lookup(&self, index: u16) -> Option<&Lookup<'a>> {
+        let slot = self.lookups.get(index as usize)?;
+        Some(slot.get_or_init(|| {
+            let i = index as usize;
+            let parsed = offset16(self.lookup_list, 2 + i * 2).and_then(|t| parse_lookup(t, self.extension, &self.mark_sets, self.allowed[i] as usize, &self.allowance));
+            Box::new(parsed.unwrap_or_default())
+        }))
     }
 
     /// The script table for the first of `tags` the font has, else its default script, with the
@@ -610,22 +889,26 @@ fn substitute_feature(subst: &[u8], index: u16) -> Option<&[u8]> {
     None
 }
 
-fn parse_lookup<'a>(t: &'a [u8], extension: u16, mark_sets: &[Coverage<'a>], budget: &mut usize, allowance: &mut Allowance) -> Option<Lookup<'a>> {
+/// A lookup's type, flag, subtable count and mark filtering set.
+fn lookup_header<'a>(t: &[u8], mark_sets: &[Coverage<'a>]) -> Option<(u16, u16, u16, Option<Coverage<'a>>)> {
     let kind = u16_(t, 0)?;
     let flag = u16_(t, 2)?;
-    let n = u16_(t, 4)? as usize;
+    let n = u16_(t, 4)?;
     let filter = if flag & lookup_flag::USE_MARK_FILTERING_SET != 0 {
-        let set = u16_(t, 6 + n * 2)? as usize;
+        let set = u16_(t, 6 + n as usize * 2)? as usize;
         Some(mark_sets.get(set).copied().unwrap_or(Coverage::EMPTY))
     } else {
         None
     };
-    let mut lookup = Lookup { flag, filter, subtables: Vec::with_capacity(n.min(*budget)), digest: Digest::default(), exact: None, bits: Vec::new(), dense: Vec::new() };
-    for i in 0..n {
-        if *budget == 0 {
-            break;
-        }
-        *budget -= 1;
+    Some((kind, flag, n, filter))
+}
+
+/// A lookup with its first `allowed` subtables.
+fn parse_lookup<'a>(t: &'a [u8], extension: u16, mark_sets: &[Coverage<'a>], allowed: usize, allowance: &Allowance) -> Option<Lookup<'a>> {
+    let (kind, flag, _, filter) = lookup_header(t, mark_sets)?;
+    let mut lookup =
+        Lookup { flag, filter, subtables: Vec::with_capacity(allowed), digest: Digest::default(), exact: None, bits: Vec::new(), ranks: Vec::new(), dense: Vec::new(), compiled: Vec::new() };
+    for i in 0..allowed {
         let Some(mut data) = offset16(t, 6 + i * 2) else { continue };
         let mut sub_kind = kind;
         if kind == extension {
@@ -647,15 +930,29 @@ fn parse_lookup<'a>(t: &'a [u8], extension: u16, mark_sets: &[Coverage<'a>], bud
         let context = if extension == EXTENSION_GSUB { matches!(sub_kind, 5 | 6) } else { matches!(sub_kind, 7 | 8) };
         let class_pair = extension == EXTENSION_GPOS && sub_kind == 2 && u16_(data, 0) == Some(2);
         let indexed = !(class_pair || context && matches!(u16_(data, 0), Some(2 | 3)));
-        let sub_bits = lookup.add_bits(coverage, &mut allowance.bits);
+        let sub_bits = lookup.add_bits(coverage, &allowance.bits);
+        let ranked = sub_bits.1 > 0 && indexed && coverage.is_ranked();
         let classes = if class_pair {
-            [ClassDef::at(data, 8), ClassDef::at(data, 10)].map(|def| lookup.add_dense(def, &mut allowance.classes))
+            [ClassDef::at(data, 8), ClassDef::at(data, 10)].map(|def| lookup.add_dense(def, &allowance.classes))
         } else {
             [Dense::default(); 2]
         };
-        lookup.subtables.push(Subtable { kind: sub_kind, data, coverage, digest, bits: sub_bits, indexed, classes });
+        let records = match (extension, sub_kind, u16_(data, 0)) {
+            (EXTENSION_GSUB, 4, Some(1)) => LigatureSets::new(data, &allowance.records).map(Compiled::Ligatures),
+            (EXTENSION_GPOS, 2, Some(1)) => PairSets::new(data, &allowance.records).map(Compiled::Pairs),
+            _ => None,
+        };
+        let compiled = match records {
+            Some(r) => {
+                lookup.compiled.push(r);
+                lookup.compiled.len() as u32 - 1
+            }
+            None => NONE,
+        };
+        lookup.subtables.push(Subtable { kind: sub_kind, data, coverage, digest, bits: sub_bits, indexed, ranked, classes, compiled });
     }
     lookup.bits.shrink_to_fit();
+    lookup.ranks.shrink_to_fit();
     lookup.dense.shrink_to_fit();
     lookup.make_exact();
     Some(lookup)

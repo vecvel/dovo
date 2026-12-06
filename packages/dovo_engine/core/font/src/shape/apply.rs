@@ -149,6 +149,16 @@ pub(super) enum Follower {
 }
 
 impl Follower {
+    /// Whether a rule whose input names `second` after its first glyph cannot match.
+    #[inline]
+    pub fn rejects_second(&self, second: u16) -> bool {
+        match *self {
+            Follower::Any => false,
+            Follower::End => true,
+            Follower::At { glyph, input, .. } => !input || glyph != second,
+        }
+    }
+
     /// Whether a rule whose input after its first glyph is `input` (and lookahead `ahead`)
     /// cannot match.
     pub fn rejects(&self, input: Seq, ahead: Option<Seq>) -> bool {
@@ -215,7 +225,7 @@ impl<'p, 'a> Applier<'p, 'a> {
     /// Runs the lookups of one stage over the buffer.
     pub fn run_stage(&mut self, entries: &[LookupEntry]) {
         for e in entries {
-            let Some(lookup) = self.table.lookups.get(e.index as usize) else { continue };
+            let Some(lookup) = self.table.lookup(e.index) else { continue };
             let t = stages::start();
             if !lookup.may_meet(&self.buf.glyphs) {
                 stages::stop(stages::SKIPPED, t);
@@ -558,7 +568,7 @@ impl<'p, 'a> Applier<'p, 'a> {
             if k >= n {
                 continue;
             }
-            let Some(nested) = self.table.lookups.get(index) else { continue };
+            let Some(nested) = self.table.lookup(index as u16) else { continue };
             // Reverse chaining substitutions only run on their own.
             if self.gsub && nested.subtables.iter().any(|s| s.kind == 8) {
                 continue;

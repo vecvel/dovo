@@ -5,7 +5,7 @@
 use super::apply::{Applier, ignores};
 use super::buffer::{Attach, Buffer, GlyphPos, flag};
 use super::gdef::class;
-use super::layout::{ClassDef, Coverage, Lookup, Subtable, device_delta, i16_, lookup_flag, offset16, u16_};
+use super::layout::{ClassDef, Compiled, Coverage, Lookup, Subtable, device_delta, i16_, lookup_flag, offset16, u16_, value_size};
 use super::plan::LookupEntry;
 
 /// A value record's adjustments: x and y placement, x and y advance.
@@ -92,28 +92,13 @@ impl<'p, 'a> Applier<'p, 'a> {
         let second = self.buf.info[j].glyph;
         let (v1, v2) = match u16_(d, 0)? {
             1 => {
-                if ci >= u16_(d, 8)? as usize {
-                    return None;
+                if let Some(Compiled::Pairs(sets)) = lookup.compiled(sub) {
+                    let (at, found) = sets.find(ci, second, 2 + s1 + s2)?;
+                    let set = &d[at..];
+                    (self.value(set, found, f1)?, self.value(set, found + s1, f2)?)
+                } else {
+                    self.pair_set(d, ci, second, f1, f2)?
                 }
-                let set = offset16(d, 10 + ci * 2)?;
-                let n = u16_(set, 0)? as usize;
-                let rec = 2 + s1 + s2;
-                // Records are sorted by second glyph.
-                let (mut lo, mut hi) = (0usize, n);
-                let found = loop {
-                    if lo >= hi {
-                        return None;
-                    }
-                    let mid = (lo + hi) / 2;
-                    let at = 2 + mid * rec;
-                    match u16_(set, at)?.cmp(&second) {
-                        std::cmp::Ordering::Less => lo = mid + 1,
-                        std::cmp::Ordering::Greater => hi = mid,
-                        std::cmp::Ordering::Equal => break at + 2,
-                    }
-                };
-                // Device offsets in pair value records are from the pair set.
-                (self.value(set, found, f1)?, self.value(set, found + s1, f2)?)
             }
             2 => {
                 let first = self.buf.info[pos].glyph;
@@ -132,6 +117,31 @@ impl<'p, 'a> Applier<'p, 'a> {
         self.adjust(j, v2);
         // With no value for the second glyph, it can start the next pair.
         Some(if f2 == 0 { j } else { j + 1 })
+    }
+
+    /// A glyph pair's values from its pair set in the font: records are sorted by second glyph.
+    fn pair_set(&self, d: &'a [u8], ci: usize, second: u16, f1: u16, f2: u16) -> Option<(Value, Value)> {
+        if ci >= u16_(d, 8)? as usize {
+            return None;
+        }
+        let set = offset16(d, 10 + ci * 2)?;
+        let n = u16_(set, 0)? as usize;
+        let (s1, rec) = (value_size(f1), 2 + value_size(f1) + value_size(f2));
+        let (mut lo, mut hi) = (0usize, n);
+        let found = loop {
+            if lo >= hi {
+                return None;
+            }
+            let mid = (lo + hi) / 2;
+            let at = 2 + mid * rec;
+            match u16_(set, at)?.cmp(&second) {
+                std::cmp::Ordering::Less => lo = mid + 1,
+                std::cmp::Ordering::Greater => hi = mid,
+                std::cmp::Ordering::Equal => break at + 2,
+            }
+        };
+        // Device offsets in pair value records are from the pair set.
+        Some((self.value(set, found, f1)?, self.value(set, found + s1, f2)?))
     }
 
     fn cursive(&mut self, lookup: &Lookup, e: &LookupEntry, d: &[u8], ci: usize, pos: usize) -> Option<usize> {
@@ -274,10 +284,6 @@ impl<'p, 'a> Applier<'p, 'a> {
         p.y_offset = base_anchor.1 - mark_anchor.1;
         p.attach = Attach::Mark(base as u32);
     }
-}
-
-fn value_size(format: u16) -> usize {
-    (format & 0xFF).count_ones() as usize * 2
 }
 
 /// A mark array record: (class, anchor table).
