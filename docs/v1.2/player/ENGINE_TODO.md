@@ -938,6 +938,27 @@ Per phase:
 - an iOS check on the simulator with real gestures, and Android once its lane resumes;
 - the app size line against the 85 MB budget (§7.5).
 
+### Progress
+
+- [x] **Foundations: font** (2026-12-06, branch `font-crate`): `core/font` (`dovo_font`, no FFI
+      yet). Reads TrueType and OpenType (glyf, CFF, CFF2, collections), WOFF and WOFF 2.0 (Brotli
+      and SHA-256 now in `base`), bare CFF (FontFile3) and Type 1 (PFA, PFB, eexec, seac); every
+      cmap format, head, hhea, hmtx, vhea/vmtx, OS/2, post, name, kern, maxp; variable fonts
+      (fvar, avar, gvar, HVAR, MVAR, CFF2 blends). Outlines go to `base::outline::OutlineSink`.
+      Standard 14 metrics from the core AFMs (`tool/font`). Shaping: GSUB, GPOS and kern with
+      script, language and feature selection; Latin, Greek and Cyrillic; Arabic and Indic shapers
+      have their place in the plan but are not written. Subsets (TrueType, CFF; variable fonts
+      instanced), PDF width arrays and ToUnicode. Matching: subset prefix stripped, normalized
+      family, weight, width and italic, then metrics; catalog text format with a SHA-256
+      content-addressed store; `tool/font/gen_catalog.py` writes the Google Fonts catalog
+      (`font/data/google_fonts.catalog`, 51 faces: the standard 14 match Arimo, Tinos, Cousine).
+      Proof: CoreText oracle (`tool/font/coretext_oracle.swift` + `fontcheck`) over about 430
+      system, Google and Adobe fonts: advances and cmaps exact, outlines exact (variable
+      instances within 1/128 unit) except New York Italic (99 composites with a sheared component,
+      1 unit) and one SF Italic glyph (1 unit); subsets read back with the same outlines; shaping
+      1652 of 1830 oracle runs exact. Six fuzz targets (`font_*`). Source Han Sans JP (4.5 MB,
+      17 944 glyphs) parses in 0.22 ms, all outlines in 52 ms, 6.9 MB resident on the Mac.
+
 ## 4. Step 6: iOS without libmpv/FFmpeg (branch `step6`, code done 2026-11-25, compile-checked)
 
 - [x] The hybrid player's fallback on iOS is the native engine (`AvPlayerEngine.forceNative`):
