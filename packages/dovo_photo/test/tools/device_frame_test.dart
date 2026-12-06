@@ -59,7 +59,7 @@ void main() {
     test('a phone’s or tablet’s screen has its model’s shape, standing as asked; the others the photo’s or one chosen', () {
       const s = DeviceFrameSettings();
       expect(deviceScreenRatio(1179, 2556, DeviceKind.iphone, s), closeTo(1206 / 2622, 1e-9));
-      expect(deviceScreenRatio(1179, 2556, DeviceKind.iphone, s.copyWith(model: DeviceModel.iphone17ProMax)), closeTo(1320 / 2868, 1e-9));
+      expect(deviceScreenRatio(1179, 2556, DeviceKind.iphone, s.copyWith(model: DeviceModel.iphoneProMax)), closeTo(1320 / 2868, 1e-9));
       expect(deviceScreenRatio(1179, 2556, DeviceKind.iphone, s.copyWith(model: DeviceModel.iphoneAir)), closeTo(1260 / 2736, 1e-9));
       expect(deviceScreenRatio(2556, 1179, DeviceKind.iphone, s), closeTo(2622 / 1206, 1e-9), reason: 'on its side, as the photo is');
       expect(deviceScreenRatio(2556, 1179, DeviceKind.iphone, s.copyWith(turn: DeviceTurn.upright)), closeTo(1206 / 2622, 1e-9));
@@ -70,12 +70,12 @@ void main() {
       expect(deviceScreenRatio(1000, 3000, DeviceKind.window, s), 0.6);
     });
 
-    test('a screenshot in an iPhone 17 Pro: shadow, body, the screenshot filling the screen, rounded screen, a gradient under', () {
+    test('a screenshot in an iPhone Pro: shadow, body, the screenshot filling the screen, rounded screen, a gradient under', () {
       final c = deviceFrameChain(_screenshot, const DeviceFrameSettings(device: DeviceKind.iphone), const QuickOutputSettings(format: QuickOutputFormat.png));
       expect(c.ops.first, isA<ImageShadow>());
       final layer = _layer(c);
       final crop = layer.ops.whereType<ImageCrop>().single;
-      expect(crop.height, 2556, reason: 'the 17 Pro’s screen is a hair narrower: the screenshot’s whole height, its own pixels');
+      expect(crop.height, 2556, reason: 'the Pro’s screen is a hair narrower: the screenshot’s whole height, its own pixels');
       expect(crop.width, closeTo(2556 * 1206 / 2622, 1));
       expect(layer.ops.whereType<ImageResize>(), isEmpty, reason: 'its own pixels');
       final (w, h) = _canvas(c);
@@ -89,7 +89,7 @@ void main() {
       final stencil = c.ops[i - 1] as ImageShape;
       expect(stencil.paint.operator, ImageOperator.sourceOver);
       expect(stencil.path.commands.single.$1, 7, reason: 'a rounded rectangle');
-      expect(stencil.path.commands.single.$2.last, closeTo(186 * 1179 / 1206, 2), reason: 'the 17 Pro’s display corner');
+      expect(stencil.path.commands.single.$2.last, closeTo(186 * 1179 / 1206, 2), reason: 'the Pro’s display corner');
       final back = c.ops[i + 1] as ImageShape;
       expect((back.rule, back.paint.operator, back.colour), (ImageFillRule.evenOdd, ImageOperator.sourceAtop, ImageColour.black),
           reason: 'past the body the photo’s corners become shadow again');
@@ -153,8 +153,8 @@ void main() {
   });
 
   group('Phones and tablets drawn from their sizes', () {
-    test('an iPhone 17 Pro upright: an even border, the display’s corners, the Dynamic Island, the buttons', () {
-      final l = handheldLayout(DeviceModel.iphone17Pro.geometry, 1206, 2622);
+    test('an iPhone Pro upright: an even border, the display’s corners, the Dynamic Island, the buttons', () {
+      final l = handheldLayout(DeviceModel.iphonePro.geometry, 1206, 2622);
       final (b, sc) = (l.body, l.screen);
       final e = 0.0396 * 1206;
       expect(sc.x, closeTo(e, 1e-9));
@@ -178,8 +178,8 @@ void main() {
     });
 
     test('on its side the island is on the left and the buttons top and bottom', () {
-      final up = handheldLayout(DeviceModel.iphone17Pro.geometry, 1206, 2622);
-      final l = handheldLayout(DeviceModel.iphone17Pro.geometry, 2622, 1206);
+      final up = handheldLayout(DeviceModel.iphonePro.geometry, 1206, 2622);
+      final l = handheldLayout(DeviceModel.iphonePro.geometry, 2622, 1206);
       expect(l.body.w, closeTo(up.body.h, 1e-9));
       expect(l.body.h, closeTo(up.body.w, 1e-9));
       expect((l.screen.w, l.screen.h), (2622.0, 1206.0));
@@ -192,7 +192,7 @@ void main() {
     });
 
     test('every iPhone has the island; the screens are the published ones', () {
-      expect(DeviceModel.iphones, [DeviceModel.iphone17, DeviceModel.iphoneAir, DeviceModel.iphone17Pro, DeviceModel.iphone17ProMax]);
+      expect(DeviceModel.iphones, [DeviceModel.iphone, DeviceModel.iphoneAir, DeviceModel.iphonePro, DeviceModel.iphoneProMax]);
       expect([for (final m in DeviceModel.iphones) (m.geometry.screenWidth, m.geometry.screenHeight)],
           [(1206, 2622), (1260, 2736), (1206, 2622), (1320, 2868)]);
       for (final m in DeviceModel.iphones) {
@@ -202,8 +202,8 @@ void main() {
         expect(l.cutout!.w, closeTo(125 * 3, 1e-6), reason: '${m.label}: the island is the same size on every one');
         expect(l.screen.r, closeTo(62 / points * g.screenWidth, 1e-6));
       }
-      expect(DeviceModel.iphone17Pro.finishes, contains(DeviceFinish.orange));
-      expect(DeviceModel.iphone17.finishes, [DeviceFinish.black, DeviceFinish.silver]);
+      expect(DeviceModel.iphonePro.finishes, contains(DeviceFinish.orange));
+      expect(DeviceModel.iphone.finishes, [DeviceFinish.black, DeviceFinish.silver]);
     });
 
     test('the iPad has a thin even border and its camera on the long edge; the Android phone a punch hole', () {
@@ -239,7 +239,7 @@ void main() {
       await h.pump(tester, deviceFrameTool, [h.photo('Screenshot.png', format: 'png', width: 1179, height: 2556)]);
       expect(h.fake.calls, contains('openBytes'), reason: 'the copy the preview is drawn on');
       expect(find.text('An iPhone for this one, from its shape.'), findsOneWidget);
-      expect(find.byKey(DeviceFrameKeys.modelChip(DeviceModel.iphone17Pro)), findsOneWidget, reason: 'the model row shows for an iPhone');
+      expect(find.byKey(DeviceFrameKeys.modelChip(DeviceModel.iphonePro)), findsOneWidget, reason: 'the model row shows for an iPhone');
       expect(find.byKey(DeviceFrameKeys.aspect), findsNothing, reason: 'Auto shapes the screen itself');
       await h.reveal(tester, find.byKey(QuickToolKeys.formatChip(QuickOutputFormat.png)));
       expect(tester.widget<DovoChoiceChip>(find.byKey(QuickToolKeys.formatChip(QuickOutputFormat.png))).selected, isTrue);

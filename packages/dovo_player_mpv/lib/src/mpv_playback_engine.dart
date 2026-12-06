@@ -469,12 +469,13 @@ class MpvPlaybackEngine implements PlaybackEngine {
     _hasFile = true;
     _startStatsPolling();
     final hadAbLoop = _currentSnapshot.abLoop != null;
-    // Position and duration belong to the previous file until the new one reports its own.
+    // Position, duration and tracks belong to the previous file until the new one reports its own.
     _emitSnapshot(_currentSnapshot = _currentSnapshot.copyWith(
       status: PlaybackStatus.loading,
       position: Duration.zero,
       duration: Duration.zero,
       cacheEnd: Duration.zero,
+      tracks: const TrackSelection.empty(),
       abLoop: null,
     ));
     if (hadAbLoop) {

@@ -59,7 +59,7 @@ enum DeviceKind {
   ipad('iPad'),
 
   /// An Android phone, upright or on its side.
-  android('Android'),
+  android('Android phone'),
 
   /// A laptop.
   laptop('Laptop'),
@@ -191,7 +191,7 @@ final class DeviceFrameSettings {
     this.gradient = 0,
     this.colour = const Color(0xFFF2F2F4),
     this.tone = DeviceTone.dark,
-    this.model = DeviceModel.iphone17Pro,
+    this.model = DeviceModel.iphonePro,
     this.finish = DeviceFinish.black,
     this.turn = DeviceTurn.auto,
     this.shadow = true,

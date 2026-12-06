@@ -322,6 +322,10 @@ class WifiShareController extends Notifier<WifiShareState> {
   StreamSubscription<void>? _stops;
   ProviderSubscription<bool>? _playing;
 
+  /// Counts starts and stops: a start that resumes after a later start or a stop finds it moved on
+  /// and leaves the state alone (a Stop sharing tapped while a start was still on its way stays).
+  int _epoch = 0;
+
   /// What the Live Activity shows now, so it is only told about changes.
   ({String title, int viewers, bool awake})? _status;
 
@@ -379,20 +383,22 @@ class WifiShareController extends Notifier<WifiShareState> {
   bool canShare(MediaRef? media) => _port != null && media != null && !media.isRemote;
 
   /// Starts sharing [media] from the player; false when there is no local network (or it can't
-  /// be shared). Reuses the active share if it already shares [media].
-  Future<bool> start(MediaRef media) async {
+  /// be shared), null when a stop or another start came first. Reuses the active share if it
+  /// already shares [media].
+  Future<bool?> start(MediaRef media) async {
     if (media.isRemote) return false;
     if (state.active && state.watchTogether && state.media?.pathOrUri == media.pathOrUri) {
       return true;
     }
     final started = await _start([WifiShareItem.ofMedia(media)], title: media.title, media: media);
-    if (started) _followPlayer();
+    if (started == true) _followPlayer();
     return started;
   }
 
   /// Starts sharing [items] as [title]; [scratch] (copies made for the share) is deleted when the
-  /// share stops. Reuses the active share when [items] (or [sourceKeys]) already match it.
-  Future<bool> startItems(
+  /// share stops. Reuses the active share when [items] (or [sourceKeys]) already match it. Answers
+  /// as [start] does.
+  Future<bool?> startItems(
     List<WifiShareItem> items, {
     String? title,
     Directory? scratch,
@@ -403,11 +409,11 @@ class WifiShareController extends Notifier<WifiShareState> {
       return true;
     }
     final started = await _start(items, title: title ?? wifiShareTitleOf(items), scratch: scratch, sourceKeys: sourceKeys);
-    if (!started) await _deleteQuietly(scratch);
+    if (started != true) await _deleteQuietly(scratch);
     return started;
   }
 
-  Future<bool> _start(
+  Future<bool?> _start(
     List<WifiShareItem> items, {
     required String title,
     MediaRef? media,
@@ -416,11 +422,15 @@ class WifiShareController extends Notifier<WifiShareState> {
   }) async {
     final port = _port;
     if (port == null || items.isEmpty) return false;
+    final epoch = ++_epoch;
     // iOS's notification prompt comes before the share sheet opens, never over it (a tap on Stop
     // sharing under it was lost). Whatever the answer, the share starts.
     await port.askForNotes().catchError((Object _) {});
     if (!ref.mounted) return false;
-    if (state.active) await stop();
+    if (epoch != _epoch) return null;
+    if (state.active) await _end();
+    if (!ref.mounted) return false;
+    if (epoch != _epoch) return null;
     state = WifiShareState(
       starting: true,
       media: media,
@@ -437,6 +447,8 @@ class WifiShareController extends Notifier<WifiShareState> {
       watchTogether: media != null,
     );
     if (!ref.mounted) return false;
+    // Stopped meanwhile (that stop ended this server too) or replaced by a newer start.
+    if (epoch != _epoch) return null;
     if (link == null) {
       state = WifiShareState(viewerControl: state.viewerControl);
       return false;
@@ -449,8 +461,14 @@ class WifiShareController extends Notifier<WifiShareState> {
     return true;
   }
 
-  /// Stops sharing: viewers lose access and the share leaves the network.
-  Future<void> stop() async {
+  /// Stops sharing: viewers lose access and the share leaves the network. A start still on its
+  /// way ends here too.
+  Future<void> stop() {
+    _epoch++;
+    return _end();
+  }
+
+  Future<void> _end() async {
     _activeShare = false;
     _playing?.close();
     _playing = null;
